@@ -93,26 +93,67 @@
         <p id="user-label" class="banner-meta"></p>
       </div>
       <div class="count-box">
-        <span id="app-count" class="count-number">0</span>
-        <span class="count-label">Applied</span>
+        <div class="count-item">
+          <span id="app-count" class="count-number">0</span>
+          <span class="count-label">Applied</span>
+        </div>
+        <div class="count-item">
+          <span id="vc-count" class="count-number">0</span>
+          <span class="count-label">VC Outreach</span>
+        </div>
       </div>
     </section>
 
-    <p id="account-error" class="error hidden"></p>
-    <form id="add-form" class="add-form">
-      <input
-        id="entry-input"
-        class="input"
-        type="text"
-        placeholder="Add an entry"
-        aria-label="Entry name"
-        required
-      >
-      <button id="add-submit" class="btn" type="submit">Add</button>
-    </form>
+    <div class="auth-tabs" role="tablist">
+      <button id="section-applied" type="button" class="auth-tab active" role="tab" aria-selected="true">Applied</button>
+      <button id="section-vc" type="button" class="auth-tab" role="tab" aria-selected="false">VC Outreach</button>
+    </div>
 
-    <ul id="app-list" class="list hidden"></ul>
-    <p id="app-empty" class="empty hidden">No entries yet. Add your first one above.</p>
+    <p id="account-error" class="error hidden"></p>
+
+    <!-- Applied tab -->
+    <section id="applied-panel" aria-label="Applied">
+      <form id="add-form" class="add-form">
+        <input
+          id="entry-input"
+          class="input"
+          type="text"
+          placeholder="Add an entry"
+          aria-label="Entry name"
+          required
+        >
+        <button id="add-submit" class="btn" type="submit">Add</button>
+      </form>
+
+      <ul id="app-list" class="list hidden"></ul>
+      <p id="app-empty" class="empty hidden">No entries yet. Add your first one above.</p>
+    </section>
+
+    <!-- VC Outreach tab -->
+    <section id="vc-panel" class="hidden" aria-label="VC Outreach">
+      <form id="vc-form" class="vc-form">
+        <input
+          id="vc-name-input"
+          class="input"
+          type="text"
+          placeholder="VC name"
+          aria-label="VC name"
+          required
+        >
+        <input
+          id="vc-email-input"
+          class="input"
+          type="email"
+          placeholder="VC email"
+          aria-label="VC email"
+          required
+        >
+        <button id="vc-submit" class="btn" type="submit">Add</button>
+      </form>
+
+      <ul id="vc-list" class="list hidden"></ul>
+      <p id="vc-empty" class="empty hidden">No VC outreach logged yet. Add your first one above.</p>
+    </section>
   </main>
 
   <script>
@@ -137,15 +178,31 @@
 
     const userLabelEl = document.getElementById('user-label');
     const appCountEl = document.getElementById('app-count');
+    const vcCountEl = document.getElementById('vc-count');
     const accountError = document.getElementById('account-error');
+
+    const sectionAppliedBtn = document.getElementById('section-applied');
+    const sectionVcBtn = document.getElementById('section-vc');
+    const appliedPanel = document.getElementById('applied-panel');
+    const vcPanel = document.getElementById('vc-panel');
+
     const addForm = document.getElementById('add-form');
     const entryInput = document.getElementById('entry-input');
     const addSubmit = document.getElementById('add-submit');
     const appList = document.getElementById('app-list');
     const appEmpty = document.getElementById('app-empty');
 
+    const vcForm = document.getElementById('vc-form');
+    const vcNameInput = document.getElementById('vc-name-input');
+    const vcEmailInput = document.getElementById('vc-email-input');
+    const vcSubmit = document.getElementById('vc-submit');
+    const vcList = document.getElementById('vc-list');
+    const vcEmpty = document.getElementById('vc-empty');
+
     let authMode = 'login';
+    let activeSection = 'applied';
     let applications = [];
+    let vcEntries = [];
 
     function formatDate(isoDate) {
       const parts = String(isoDate).split('-').map(Number);
@@ -182,6 +239,18 @@
       showError(authError, '');
     }
 
+    function setActiveSection(section) {
+      activeSection = section;
+      const isVc = section === 'vc';
+      sectionAppliedBtn.classList.toggle('active', !isVc);
+      sectionVcBtn.classList.toggle('active', isVc);
+      sectionAppliedBtn.setAttribute('aria-selected', String(!isVc));
+      sectionVcBtn.setAttribute('aria-selected', String(isVc));
+      appliedPanel.classList.toggle('hidden', isVc);
+      vcPanel.classList.toggle('hidden', !isVc);
+      showError(accountError, '');
+    }
+
     function showLoggedOut() {
       accountView.classList.add('hidden');
       logoutBtn.classList.add('hidden');
@@ -198,7 +267,7 @@
       if (user) {
         userLabelEl.textContent = user.name ? `${user.name} · ${user.email}` : (user.email || '');
       }
-      loadMyApplications();
+      loadAccountData();
     }
 
     function renderSummary(people) {
@@ -227,7 +296,8 @@
 
         const count = document.createElement('span');
         count.className = 'app-date';
-        count.textContent = `${person.count} applied`;
+        const vcNum = Number(person.vcCount) || 0;
+        count.textContent = `${person.count} applied · ${vcNum} VC`;
 
         info.appendChild(name);
         info.appendChild(count);
@@ -272,6 +342,52 @@
       }
     }
 
+    function renderVcEntries() {
+      vcCountEl.textContent = String(vcEntries.length);
+      vcList.innerHTML = '';
+
+      if (!vcEntries.length) {
+        vcList.classList.add('hidden');
+        vcEmpty.classList.remove('hidden');
+        return;
+      }
+
+      vcEmpty.classList.add('hidden');
+      vcList.classList.remove('hidden');
+
+      for (const item of vcEntries) {
+        const li = document.createElement('li');
+        li.className = 'list-item';
+
+        const info = document.createElement('div');
+        info.className = 'app-info';
+
+        const stack = document.createElement('div');
+        stack.className = 'entry-stack';
+
+        const name = document.createElement('span');
+        name.className = 'app-name';
+        name.textContent = item.name;
+
+        const email = document.createElement('span');
+        email.className = 'entry-sub';
+        email.textContent = item.email;
+
+        stack.appendChild(name);
+        stack.appendChild(email);
+
+        const date = document.createElement('time');
+        date.className = 'app-date';
+        date.dateTime = item.dateAdded;
+        date.textContent = formatDate(item.dateAdded);
+
+        info.appendChild(stack);
+        info.appendChild(date);
+        li.appendChild(info);
+        vcList.appendChild(li);
+      }
+    }
+
     async function loadSummary() {
       showError(summaryError, '');
       try {
@@ -283,17 +399,22 @@
       }
     }
 
-    async function loadMyApplications() {
+    async function loadAccountData() {
       showError(accountError, '');
       try {
-        const res = await fetch('/api/my/applications', { cache: 'no-store' });
-        if (res.status === 401) {
+        const [appsRes, vcRes] = await Promise.all([
+          fetch('/api/my/applications', { cache: 'no-store' }),
+          fetch('/api/my/vc', { cache: 'no-store' }),
+        ]);
+        if (appsRes.status === 401 || vcRes.status === 401) {
           showLoggedOut();
           return;
         }
-        if (!res.ok) throw new Error('Failed to load entries.');
-        applications = await res.json();
+        if (!appsRes.ok || !vcRes.ok) throw new Error('Failed to load entries.');
+        applications = await appsRes.json();
+        vcEntries = await vcRes.json();
         renderMyApplications();
+        renderVcEntries();
       } catch (err) {
         showError(accountError, err.message || 'Unable to load entries.');
       }
@@ -301,6 +422,8 @@
 
     tabLogin.addEventListener('click', () => setAuthMode('login'));
     tabSignup.addEventListener('click', () => setAuthMode('signup'));
+    sectionAppliedBtn.addEventListener('click', () => setActiveSection('applied'));
+    sectionVcBtn.addEventListener('click', () => setActiveSection('vc'));
 
     authForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -364,9 +487,42 @@
       }
     });
 
+    vcForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError(accountError, '');
+      const name = vcNameInput.value.trim();
+      const email = vcEmailInput.value.trim();
+      if (!name || !email) return;
+
+      vcSubmit.disabled = true;
+      try {
+        const res = await fetch('/api/vc', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email }),
+        });
+        if (res.status === 401) {
+          showLoggedOut();
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to add VC outreach.');
+        vcEntries.unshift(data);
+        vcNameInput.value = '';
+        vcEmailInput.value = '';
+        renderVcEntries();
+        vcNameInput.focus();
+      } catch (err) {
+        showError(accountError, err.message);
+      } finally {
+        vcSubmit.disabled = false;
+      }
+    });
+
     logoutBtn.addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
       applications = [];
+      vcEntries = [];
       showLoggedOut();
     });
 

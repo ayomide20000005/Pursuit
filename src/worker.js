@@ -1,6 +1,7 @@
 const SESSION_COOKIE = 'pursuit_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 365; // 1 year
 const APPLICATIONS_KEY = 'applications';
+const VC_OUTREACH_KEY = 'vc_outreach';
 const PBKDF2_ITERATIONS = 100000;
 
 function parseCookies(cookieHeader) {
@@ -150,11 +151,35 @@ async function writeApplications(env, apps) {
   await env.PURSUIT_DATA.put(APPLICATIONS_KEY, JSON.stringify(apps));
 }
 
+async function readVcOutreach(env) {
+  const raw = await env.PURSUIT_DATA.get(VC_OUTREACH_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeVcOutreach(env, items) {
+  await env.PURSUIT_DATA.put(VC_OUTREACH_KEY, JSON.stringify(items));
+}
+
 function toEntry(app) {
   return {
     id: app.id,
     name: app.name,
     dateApplied: app.dateApplied,
+  };
+}
+
+function toVcEntry(item) {
+  return {
+    id: item.id,
+    name: item.name,
+    email: item.email,
+    dateAdded: item.dateAdded,
   };
 }
 
@@ -275,13 +300,21 @@ export default {
       });
     }
 
-    // Public summary: only each person's display name and total count
+    // Public summary: only each person's display name and separate total counts
     if (method === 'GET' && pathname === '/api/public/summary') {
-      const apps = await readApplications(env);
+      const [apps, vcItems] = await Promise.all([
+        readApplications(env),
+        readVcOutreach(env),
+      ]);
       const counts = new Map();
       for (const app of apps) {
         if (!app.userId) continue;
         counts.set(app.userId, (counts.get(app.userId) || 0) + 1);
+      }
+      const vcCounts = new Map();
+      for (const item of vcItems) {
+        if (!item.userId) continue;
+        vcCounts.set(item.userId, (vcCounts.get(item.userId) || 0) + 1);
       }
 
       const listed = await env.PURSUIT_DATA.list({ prefix: 'user:' });
@@ -294,13 +327,16 @@ export default {
           people.push({
             name: displayNameFor(user),
             count: counts.get(user.id) || 0,
+            vcCount: vcCounts.get(user.id) || 0,
           });
         } catch {
           // ignore malformed entry
         }
       }
 
-      people.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      people.sort(
+        (a, b) => (b.count + b.vcCount) - (a.count + a.vcCount) || a.name.localeCompare(b.name)
+      );
       return jsonResponse(people);
     }
 
@@ -341,6 +377,50 @@ export default {
       apps.unshift(entry);
       await writeApplications(env, apps);
       return jsonResponse(toEntry(entry), 201);
+    }
+
+    // Logged-in user's own VC outreach entries
+    if (method === 'GET' && pathname === '/api/my/vc') {
+      const session = await getSession(request, env);
+      if (!session) {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      const items = await readVcOutreach(env);
+      const mine = items.filter((item) => item.userId === session.userId);
+      return jsonResponse(mine.map(toVcEntry));
+    }
+
+    // Add new VC outreach entry (immutable once added, counted separately)
+    if (method === 'POST' && pathname === '/api/vc') {
+      const session = await getSession(request, env);
+      if (!session) {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: 'Invalid request body' }, 400);
+      }
+      const name = typeof body?.name === 'string' ? body.name.trim() : '';
+      const email = normalizeEmail(body?.email);
+      if (!name) {
+        return jsonResponse({ error: 'VC name is required' }, 400);
+      }
+      if (!isValidEmail(email)) {
+        return jsonResponse({ error: 'Please enter a valid VC email' }, 400);
+      }
+      const items = await readVcOutreach(env);
+      const entry = {
+        id: crypto.randomUUID(),
+        userId: session.userId,
+        name,
+        email,
+        dateAdded: formatIsoDate(new Date()),
+      };
+      items.unshift(entry);
+      await writeVcOutreach(env, items);
+      return jsonResponse(toVcEntry(entry), 201);
     }
 
     if (pathname.startsWith('/api/')) {

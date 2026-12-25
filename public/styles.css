@@ -190,14 +190,20 @@ body {
 
 .count-box {
   flex-shrink: 0;
-  text-align: right;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
   padding-left: 24px;
   border-left: 1px solid var(--border);
 }
 
+.count-item {
+  text-align: right;
+}
+
 .count-number {
   display: block;
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -207,11 +213,12 @@ body {
 .count-label {
   display: block;
   margin-top: 6px;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 /* Cards & tabs */
@@ -296,6 +303,27 @@ body {
   gap: 8px;
   margin-bottom: 20px;
   width: 100%;
+}
+
+.vc-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 20px;
+  width: 100%;
+}
+
+.entry-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.entry-sub {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .btn {
@@ -456,22 +484,25 @@ body {
   }
 
   .count-box {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    text-align: left;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
     padding-left: 0;
-    padding-top: 12px;
+    padding-top: 14px;
     border-left: none;
     border-top: 1px solid var(--border);
+  }
+
+  .count-item {
+    text-align: left;
   }
 
   .count-number {
     font-size: 28px;
   }
 
-  .count-label {
-    margin-top: 0;
+  .vc-form {
+    grid-template-columns: 1fr;
   }
 }
 

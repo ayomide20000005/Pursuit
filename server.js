@@ -14,6 +14,7 @@ const PBKDF2_ITERATIONS = 100000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const APPS_FILE = path.join(DATA_DIR, 'applications.json');
+const VC_FILE = path.join(DATA_DIR, 'vc_outreach.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 
@@ -174,6 +175,10 @@ function toEntry(app) {
   return { id: app.id, name: app.name, dateApplied: app.dateApplied };
 }
 
+function toVcEntry(item) {
+  return { id: item.id, name: item.name, email: item.email, dateAdded: item.dateAdded };
+}
+
 async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const { pathname } = url;
@@ -276,20 +281,29 @@ async function handleRequest(req, res) {
     );
   }
 
-  // Public summary: only each person's display name and total count
+  // Public summary: only each person's display name and separate total counts
   if (method === 'GET' && pathname === '/api/public/summary') {
     const apps = readJsonFile(APPS_FILE, []);
+    const vcItems = readJsonFile(VC_FILE, []);
     const counts = new Map();
     for (const app of apps) {
       if (!app.userId) continue;
       counts.set(app.userId, (counts.get(app.userId) || 0) + 1);
     }
+    const vcCounts = new Map();
+    for (const item of vcItems) {
+      if (!item.userId) continue;
+      vcCounts.set(item.userId, (vcCounts.get(item.userId) || 0) + 1);
+    }
     const users = readJsonFile(USERS_FILE, {});
     const people = Object.values(users).map((user) => ({
       name: displayNameFor(user),
       count: counts.get(user.id) || 0,
+      vcCount: vcCounts.get(user.id) || 0,
     }));
-    people.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    people.sort(
+      (a, b) => (b.count + b.vcCount) - (a.count + a.vcCount) || a.name.localeCompare(b.name)
+    );
     return sendJson(res, 200, people);
   }
 
@@ -329,11 +343,51 @@ async function handleRequest(req, res) {
     return sendJson(res, 201, toEntry(entry));
   }
 
+  // Logged-in user's own VC outreach entries
+  if (method === 'GET' && pathname === '/api/my/vc') {
+    const session = getSession(req);
+    if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
+    const items = readJsonFile(VC_FILE, []);
+    return sendJson(
+      res,
+      200,
+      items.filter((item) => item.userId === session.userId).map(toVcEntry)
+    );
+  }
+
+  // Add new VC outreach entry (immutable once added, counted separately)
+  if (method === 'POST' && pathname === '/api/vc') {
+    const session = getSession(req);
+    if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid request body' });
+    }
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const email = normalizeEmail(body.email);
+    if (!name) return sendJson(res, 400, { error: 'VC name is required' });
+    if (!isValidEmail(email)) return sendJson(res, 400, { error: 'Please enter a valid VC email' });
+    const items = readJsonFile(VC_FILE, []);
+    const entry = {
+      id: crypto.randomUUID(),
+      userId: session.userId,
+      name,
+      email,
+      dateAdded: formatIsoDate(new Date()),
+    };
+    items.unshift(entry);
+    writeJsonFile(VC_FILE, items);
+    return sendJson(res, 201, toVcEntry(entry));
+  }
+
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not found');
 }
 
 ensureFile(APPS_FILE, '[]\n');
+ensureFile(VC_FILE, '[]\n');
 ensureFile(USERS_FILE, '{}\n');
 ensureFile(SESSIONS_FILE, '{}\n');
 
