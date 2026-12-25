@@ -28,11 +28,11 @@
       <div class="hero-copy">
         <span class="eyebrow">
           <span class="eyebrow-dot" aria-hidden="true"></span>
-          Application Tracker
+          Daily Log
         </span>
         <h2 class="hero-title">Taking 3+ shots on goal everyday in my pursuit of greatness.</h2>
         <p class="hero-subtitle">
-          A simple log of programmes, grants, fellowships, accelerators, and opportunities applied to.
+          Track your progress, one step at a time.
         </p>
       </div>
 
@@ -45,6 +45,16 @@
           </div>
           <p id="auth-error" class="error hidden"></p>
           <form id="auth-form">
+            <div id="name-field" class="field hidden">
+              <label for="name-input">Name</label>
+              <input
+                id="name-input"
+                class="input"
+                type="text"
+                autocomplete="name"
+                placeholder="Your name"
+              >
+            </div>
             <div class="field">
               <label for="email-input">Email</label>
               <input
@@ -74,10 +84,10 @@
 
         <!-- Logged-in state -->
         <div id="signed-in-box" class="signed-in-box hidden">
-          <h2>Welcome back</h2>
+          <h2 id="signed-in-heading">Welcome back</h2>
           <p id="signed-in-email" class="signed-in-email"></p>
           <div class="signed-in-stat">
-            <span>Applications tracked</span>
+            <span>Total applied</span>
             <strong id="my-count">0</strong>
           </div>
           <div class="signed-in-actions">
@@ -91,7 +101,7 @@
     <section id="profile-banner" class="banner hidden">
       <div class="banner-copy">
         <p class="banner-quote">Taking 3+ shots on goal everyday in my pursuit of greatness.</p>
-        <p class="banner-meta">Public application log</p>
+        <p class="banner-meta">Public log</p>
       </div>
       <div class="count-box">
         <span id="profile-count" class="count-number">0</span>
@@ -99,14 +109,14 @@
       </div>
     </section>
 
-    <!-- Public applications list -->
-    <section aria-label="Applications">
+    <!-- Public list: on / shows only Name + total count; on /p/<id> shows that user's entries -->
+    <section aria-label="Public overview">
       <div class="section-head">
-        <h3 id="list-heading" class="section-title">Public applications</h3>
+        <h3 id="list-heading" class="section-title">On Pursuit</h3>
         <span id="public-count-pill" class="pill-count">0</span>
       </div>
       <ul id="app-list" class="list hidden"></ul>
-      <p id="empty-state" class="empty hidden">No applications yet.</p>
+      <p id="empty-state" class="empty hidden">No entries yet.</p>
       <p id="error-state" class="error hidden"></p>
     </section>
   </main>
@@ -122,12 +132,15 @@
     const navLogout = document.getElementById('nav-logout');
     const authBox = document.getElementById('auth-box');
     const signedInBox = document.getElementById('signed-in-box');
+    const signedInHeading = document.getElementById('signed-in-heading');
     const signedInEmail = document.getElementById('signed-in-email');
     const myCountEl = document.getElementById('my-count');
 
     const tabLogin = document.getElementById('tab-login');
     const tabSignup = document.getElementById('tab-signup');
     const authForm = document.getElementById('auth-form');
+    const nameField = document.getElementById('name-field');
+    const nameInput = document.getElementById('name-input');
     const emailInput = document.getElementById('email-input');
     const passwordInput = document.getElementById('password-input');
     const authSubmit = document.getElementById('auth-submit');
@@ -176,9 +189,46 @@
       tabSignup.classList.toggle('active', isSignup);
       tabLogin.setAttribute('aria-selected', String(!isSignup));
       tabSignup.setAttribute('aria-selected', String(isSignup));
+      nameField.classList.toggle('hidden', !isSignup);
+      nameInput.required = isSignup;
       passwordInput.autocomplete = isSignup ? 'new-password' : 'current-password';
       authSubmit.textContent = isSignup ? 'Create account' : 'Sign in';
       showError(authError, '');
+    }
+
+    function renderSummary(people) {
+      publicCountPill.textContent = String(people.length);
+      listEl.innerHTML = '';
+
+      if (!people.length) {
+        listEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+
+      for (const person of people) {
+        const li = document.createElement('li');
+        li.className = 'list-item';
+
+        const info = document.createElement('div');
+        info.className = 'app-info';
+
+        const name = document.createElement('span');
+        name.className = 'app-name';
+        name.textContent = person.name;
+
+        const count = document.createElement('span');
+        count.className = 'app-date';
+        count.textContent = `${person.count} applied`;
+
+        info.appendChild(name);
+        info.appendChild(count);
+        li.appendChild(info);
+        listEl.appendChild(li);
+      }
     }
 
     function renderApplications(applications) {
@@ -218,31 +268,34 @@
       }
     }
 
-    async function loadApplications() {
+    async function loadPublicData() {
       try {
-        const endpoint = profileUserId
-          ? `/api/applications?user=${encodeURIComponent(profileUserId)}`
-          : '/api/applications';
-        const res = await fetch(endpoint);
-        if (!res.ok) throw new Error('Failed to load applications.');
-        const data = await res.json();
-        renderApplications(data);
+        if (profileUserId) {
+          const res = await fetch(`/api/applications?user=${encodeURIComponent(profileUserId)}`);
+          if (!res.ok) throw new Error('Failed to load entries.');
+          renderApplications(await res.json());
+        } else {
+          const res = await fetch('/api/public/summary');
+          if (!res.ok) throw new Error('Failed to load summary.');
+          renderSummary(await res.json());
+        }
       } catch (err) {
-        showError(errorEl, err.message || 'Unable to load applications.');
+        showError(errorEl, err.message || 'Unable to load data.');
       }
     }
 
     async function loadSession() {
       try {
-        const res = await fetch('/api/auth/session');
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
         const data = await res.json();
         if (data.authenticated && data.user) {
           navLogout.classList.remove('hidden');
           if (!profileUserId) {
             authBox.classList.add('hidden');
             signedInBox.classList.remove('hidden');
+            signedInHeading.textContent = data.user.name ? `Welcome back, ${data.user.name}` : 'Welcome back';
             signedInEmail.textContent = data.user.email;
-            const myRes = await fetch('/api/my/applications');
+            const myRes = await fetch('/api/my/applications', { cache: 'no-store' });
             if (myRes.ok) {
               const mine = await myRes.json();
               myCountEl.textContent = String(mine.length);
@@ -268,14 +321,22 @@
       showError(authError, '');
       authSubmit.disabled = true;
       try {
-        const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+        const isSignup = authMode === 'signup';
+        const endpoint = isSignup ? '/api/auth/signup' : '/api/auth/login';
+        const payload = isSignup
+          ? {
+              name: nameInput.value.trim(),
+              email: emailInput.value.trim(),
+              password: passwordInput.value,
+            }
+          : {
+              email: emailInput.value.trim(),
+              password: passwordInput.value,
+            };
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: emailInput.value.trim(),
-            password: passwordInput.value,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Authentication failed.');
@@ -292,7 +353,7 @@
       await loadSession();
     });
 
-    loadApplications();
+    loadPublicData();
     loadSession();
   </script>
 </body>

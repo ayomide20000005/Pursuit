@@ -16,7 +16,7 @@
         </a>
       </h1>
       <nav class="nav">
-        <a id="public-link" href="/">Public page</a>
+        <a id="public-link" href="/">Home</a>
         <button id="logout-btn" type="button" class="link-btn hidden">Log out</button>
       </nav>
     </div>
@@ -30,6 +30,16 @@
       </div>
       <p id="auth-error" class="error hidden"></p>
       <form id="auth-form">
+        <div id="name-field" class="field hidden">
+          <label for="name-input">Name</label>
+          <input
+            id="name-input"
+            class="input"
+            type="text"
+            autocomplete="name"
+            placeholder="Your name"
+          >
+        </div>
         <div class="field">
           <label for="email-input">Email</label>
           <input
@@ -61,7 +71,7 @@
       <div class="banner">
         <div class="banner-copy">
           <p class="banner-quote">Taking 3+ shots on goal everyday in my pursuit of greatness.</p>
-          <p id="user-email" class="banner-meta"></p>
+          <p id="user-label" class="banner-meta"></p>
         </div>
         <div class="count-box">
           <span id="app-count" class="count-number">0</span>
@@ -75,15 +85,15 @@
           id="programme-input"
           class="input"
           type="text"
-          placeholder="Programme name"
-          aria-label="Programme name"
+          placeholder="Name"
+          aria-label="Entry name"
           required
         >
         <button id="add-submit" class="btn" type="submit">Add</button>
       </form>
 
       <ul id="app-list" class="list hidden"></ul>
-      <p id="empty-state" class="empty hidden">No applications yet. Add your first one above.</p>
+      <p id="empty-state" class="empty hidden">No entries yet. Add your first one above.</p>
     </section>
   </main>
 
@@ -92,13 +102,15 @@
     const dashboardView = document.getElementById('dashboard-view');
     const logoutBtn = document.getElementById('logout-btn');
     const publicLink = document.getElementById('public-link');
-    const userEmailEl = document.getElementById('user-email');
+    const userLabelEl = document.getElementById('user-label');
     const appCountEl = document.getElementById('app-count');
     const appCountLabelEl = document.getElementById('app-count-label');
 
     const tabLogin = document.getElementById('tab-login');
     const tabSignup = document.getElementById('tab-signup');
     const authForm = document.getElementById('auth-form');
+    const nameField = document.getElementById('name-field');
+    const nameInput = document.getElementById('name-input');
     const emailInput = document.getElementById('email-input');
     const passwordInput = document.getElementById('password-input');
     const authSubmit = document.getElementById('auth-submit');
@@ -143,10 +155,12 @@
       tabSignup.classList.toggle('active', isSignup);
       tabLogin.setAttribute('aria-selected', String(!isSignup));
       tabSignup.setAttribute('aria-selected', String(isSignup));
+      nameField.classList.toggle('hidden', !isSignup);
+      nameInput.required = isSignup;
       passwordInput.autocomplete = isSignup ? 'new-password' : 'current-password';
       authSubmit.textContent = isSignup ? 'Create account' : 'Sign in';
       showError(authError, '');
-      emailInput.focus();
+      (isSignup ? nameInput : emailInput).focus();
     }
 
     function showAuth() {
@@ -154,7 +168,7 @@
       dashboardView.classList.add('hidden');
       logoutBtn.classList.add('hidden');
       publicLink.href = '/';
-      publicLink.textContent = 'Public page';
+      publicLink.textContent = 'Home';
       authView.classList.remove('hidden');
       passwordInput.value = '';
       emailInput.focus();
@@ -166,7 +180,7 @@
       dashboardView.classList.remove('hidden');
       logoutBtn.classList.remove('hidden');
       if (user) {
-        userEmailEl.textContent = user.email || '';
+        userLabelEl.textContent = user.name ? `${user.name} · ${user.email}` : (user.email || '');
         if (user.userId) {
           publicLink.href = `/p/${encodeURIComponent(user.userId)}`;
           publicLink.textContent = 'My public page';
@@ -177,7 +191,7 @@
 
     function render() {
       appCountEl.textContent = String(applications.length);
-      appCountLabelEl.textContent = applications.length === 1 ? 'Application' : 'Applications';
+      appCountLabelEl.textContent = applications.length === 1 ? 'Applied' : 'Applied';
 
       listEl.innerHTML = '';
       if (!applications.length) {
@@ -202,7 +216,7 @@
           input.className = 'input';
           input.value = app.name;
           input.required = true;
-          input.setAttribute('aria-label', 'Edit programme name');
+          input.setAttribute('aria-label', 'Edit name');
 
           const saveBtn = document.createElement('button');
           saveBtn.type = 'submit';
@@ -288,16 +302,16 @@
     async function loadApplications() {
       showError(dashboardError, '');
       try {
-        const res = await fetch('/api/my/applications');
+        const res = await fetch('/api/my/applications', { cache: 'no-store' });
         if (res.status === 401) {
           showAuth();
           return;
         }
-        if (!res.ok) throw new Error('Failed to load applications.');
+        if (!res.ok) throw new Error('Failed to load entries.');
         applications = await res.json();
         render();
       } catch (err) {
-        showError(dashboardError, err.message || 'Unable to load applications.');
+        showError(dashboardError, err.message || 'Unable to load entries.');
       }
     }
 
@@ -314,7 +328,7 @@
           return;
         }
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to update application.');
+        if (!res.ok) throw new Error(data.error || 'Failed to update entry.');
         const idx = applications.findIndex((item) => item.id === id);
         if (idx !== -1) applications[idx] = data;
         editingId = null;
@@ -337,7 +351,7 @@
         }
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Failed to delete application.');
+          throw new Error(data.error || 'Failed to delete entry.');
         }
         applications = applications.filter((item) => item.id !== id);
         render();
@@ -354,14 +368,22 @@
       showError(authError, '');
       authSubmit.disabled = true;
       try {
-        const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+        const isSignup = authMode === 'signup';
+        const endpoint = isSignup ? '/api/auth/signup' : '/api/auth/login';
+        const payload = isSignup
+          ? {
+              name: nameInput.value.trim(),
+              email: emailInput.value.trim(),
+              password: passwordInput.value,
+            }
+          : {
+              email: emailInput.value.trim(),
+              password: passwordInput.value,
+            };
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: emailInput.value.trim(),
-            password: passwordInput.value,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Authentication failed.');
@@ -397,7 +419,7 @@
           return;
         }
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to add application.');
+        if (!res.ok) throw new Error(data.error || 'Failed to add entry.');
         applications.unshift(data);
         programmeInput.value = '';
         render();
@@ -409,7 +431,7 @@
 
     async function init() {
       try {
-        const res = await fetch('/api/auth/session');
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
         const data = await res.json();
         if (data.authenticated) {
           showDashboard(data.user);

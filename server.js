@@ -77,6 +77,16 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function displayNameFor(user) {
+  if (user && typeof user.name === 'string' && user.name.trim()) {
+    return user.name.trim();
+  }
+  if (user && typeof user.email === 'string' && user.email.includes('@')) {
+    return user.email.split('@')[0];
+  }
+  return 'Member';
+}
+
 function getSession(req) {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[SESSION_COOKIE];
@@ -89,14 +99,19 @@ function getSession(req) {
     writeJsonFile(SESSIONS_FILE, sessions);
     return null;
   }
-  return { userId: entry.userId, email: entry.email };
+  return { userId: entry.userId, name: entry.name, email: entry.email };
 }
 
 function createSessionCookie(user) {
   const token = crypto.randomBytes(32).toString('hex');
   const sessions = readJsonFile(SESSIONS_FILE, {});
   const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
-  sessions[token] = { userId: user.id, email: user.email, expiresAt };
+  sessions[token] = {
+    userId: user.id,
+    name: displayNameFor(user),
+    email: user.email,
+    expiresAt,
+  };
   writeJsonFile(SESSIONS_FILE, sessions);
   const expires = new Date(expiresAt).toUTCString();
   return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}; Expires=${expires}`;
@@ -188,8 +203,12 @@ async function handleRequest(req, res) {
     } catch {
       return sendJson(res, 400, { error: 'Invalid request body' });
     }
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
     const email = normalizeEmail(body.email);
     const password = typeof body.password === 'string' ? body.password : '';
+    if (!name) {
+      return sendJson(res, 400, { error: 'Please enter your name' });
+    }
     if (!isValidEmail(email)) {
       return sendJson(res, 400, { error: 'Please enter a valid email address' });
     }
@@ -203,6 +222,7 @@ async function handleRequest(req, res) {
     const { salt, hash } = hashPassword(password);
     const user = {
       id: crypto.randomUUID(),
+      name,
       email,
       salt,
       passwordHash: hash,
@@ -213,7 +233,7 @@ async function handleRequest(req, res) {
     return sendJson(
       res,
       201,
-      { authenticated: true, user: { userId: user.id, email: user.email } },
+      { authenticated: true, user: { userId: user.id, name: user.name, email: user.email } },
       { 'Set-Cookie': createSessionCookie(user) }
     );
   }
@@ -238,7 +258,10 @@ async function handleRequest(req, res) {
     return sendJson(
       res,
       200,
-      { authenticated: true, user: { userId: user.id, email: user.email } },
+      {
+        authenticated: true,
+        user: { userId: user.id, name: displayNameFor(user), email: user.email },
+      },
       { 'Set-Cookie': createSessionCookie(user) }
     );
   }
@@ -257,6 +280,23 @@ async function handleRequest(req, res) {
       { authenticated: false, user: null },
       { 'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` }
     );
+  }
+
+  // Public summary: only each person's display name and total count
+  if (method === 'GET' && pathname === '/api/public/summary') {
+    const apps = readJsonFile(APPS_FILE, []);
+    const counts = new Map();
+    for (const app of apps) {
+      if (!app.userId) continue;
+      counts.set(app.userId, (counts.get(app.userId) || 0) + 1);
+    }
+    const users = readJsonFile(USERS_FILE, {});
+    const people = Object.values(users).map((user) => ({
+      name: displayNameFor(user),
+      count: counts.get(user.id) || 0,
+    }));
+    people.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    return sendJson(res, 200, people);
   }
 
   // Public read of applications

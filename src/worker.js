@@ -80,6 +80,16 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function displayNameFor(user) {
+  if (user && typeof user.name === 'string' && user.name.trim()) {
+    return user.name.trim();
+  }
+  if (user && typeof user.email === 'string' && user.email.includes('@')) {
+    return user.email.split('@')[0];
+  }
+  return 'Member';
+}
+
 function formatIsoDate(date) {
   const y = date.getUTCFullYear();
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
@@ -113,7 +123,11 @@ async function getSession(request, env) {
 
 async function createSessionCookie(env, user, secureFlag) {
   const token = generateToken();
-  const payload = { userId: user.id, email: user.email };
+  const payload = {
+    userId: user.id,
+    name: displayNameFor(user),
+    email: user.email,
+  };
   await env.PURSUIT_DATA.put(`session:${token}`, JSON.stringify(payload), {
     expirationTtl: SESSION_TTL_SECONDS,
   });
@@ -173,9 +187,13 @@ export default {
         return jsonResponse({ error: 'Invalid request body' }, 400);
       }
 
+      const name = typeof body?.name === 'string' ? body.name.trim() : '';
       const email = normalizeEmail(body?.email);
       const password = typeof body?.password === 'string' ? body.password : '';
 
+      if (!name) {
+        return jsonResponse({ error: 'Please enter your name' }, 400);
+      }
       if (!isValidEmail(email)) {
         return jsonResponse({ error: 'Please enter a valid email address' }, 400);
       }
@@ -191,6 +209,7 @@ export default {
       const { salt, hash } = await hashPassword(password);
       const user = {
         id: crypto.randomUUID(),
+        name,
         email,
         salt,
         passwordHash: hash,
@@ -200,7 +219,10 @@ export default {
 
       const cookie = await createSessionCookie(env, user, secureFlag);
       return jsonResponse(
-        { authenticated: true, user: { userId: user.id, email: user.email } },
+        {
+          authenticated: true,
+          user: { userId: user.id, name: user.name, email: user.email },
+        },
         201,
         { 'Set-Cookie': cookie }
       );
@@ -234,7 +256,10 @@ export default {
 
       const cookie = await createSessionCookie(env, user, secureFlag);
       return jsonResponse(
-        { authenticated: true, user: { userId: user.id, email: user.email } },
+        {
+          authenticated: true,
+          user: { userId: user.id, name: displayNameFor(user), email: user.email },
+        },
         200,
         { 'Set-Cookie': cookie }
       );
@@ -251,7 +276,36 @@ export default {
       });
     }
 
-    // Public read of applications (all, or filtered by ?user=<userId>)
+    // Public summary: only each person's display name and total count (no programme names)
+    if (method === 'GET' && pathname === '/api/public/summary') {
+      const apps = await readApplications(env);
+      const counts = new Map();
+      for (const app of apps) {
+        if (!app.userId) continue;
+        counts.set(app.userId, (counts.get(app.userId) || 0) + 1);
+      }
+
+      const listed = await env.PURSUIT_DATA.list({ prefix: 'user:' });
+      const people = [];
+      for (const key of listed.keys) {
+        const raw = await env.PURSUIT_DATA.get(key.name);
+        if (!raw) continue;
+        try {
+          const user = JSON.parse(raw);
+          people.push({
+            name: displayNameFor(user),
+            count: counts.get(user.id) || 0,
+          });
+        } catch {
+          // ignore malformed entry
+        }
+      }
+
+      people.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      return jsonResponse(people);
+    }
+
+    // Public read of a specific user's applications (for /p/<userId>)
     if (method === 'GET' && pathname === '/api/applications') {
       const userId = url.searchParams.get('user');
       const apps = await readApplications(env);
