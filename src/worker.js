@@ -1,5 +1,5 @@
 const SESSION_COOKIE = 'pursuit_session';
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 365; // 1 year
 const APPLICATIONS_KEY = 'applications';
 const PBKDF2_ITERATIONS = 100000;
 
@@ -117,7 +117,8 @@ async function createSessionCookie(env, user, secureFlag) {
   await env.PURSUIT_DATA.put(`session:${token}`, JSON.stringify(payload), {
     expirationTtl: SESSION_TTL_SECONDS,
   });
-  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}${secureFlag}`;
+  const expires = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toUTCString();
+  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}; Expires=${expires}${secureFlag}`;
 }
 
 async function readApplications(env) {

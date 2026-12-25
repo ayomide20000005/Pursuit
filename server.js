@@ -8,14 +8,14 @@ const crypto = require('node:crypto');
 const PORT = 3000;
 const HOST = '127.0.0.1';
 const SESSION_COOKIE = 'pursuit_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 365; // 1 year
 const PBKDF2_ITERATIONS = 100000;
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const APPS_FILE = path.join(DATA_DIR, 'applications.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
-
-const sessions = new Map();
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 
 function ensureFile(filePath, defaultContent) {
   if (!fs.existsSync(DATA_DIR)) {
@@ -81,13 +81,25 @@ function getSession(req) {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[SESSION_COOKIE];
   if (!token) return null;
-  return sessions.get(token) || null;
+  const sessions = readJsonFile(SESSIONS_FILE, {});
+  const entry = sessions[token];
+  if (!entry) return null;
+  if (entry.expiresAt && Date.now() > entry.expiresAt) {
+    delete sessions[token];
+    writeJsonFile(SESSIONS_FILE, sessions);
+    return null;
+  }
+  return { userId: entry.userId, email: entry.email };
 }
 
 function createSessionCookie(user) {
   const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, { userId: user.id, email: user.email });
-  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/`;
+  const sessions = readJsonFile(SESSIONS_FILE, {});
+  const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
+  sessions[token] = { userId: user.id, email: user.email, expiresAt };
+  writeJsonFile(SESSIONS_FILE, sessions);
+  const expires = new Date(expiresAt).toUTCString();
+  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SECONDS}; Expires=${expires}`;
 }
 
 function sendJson(res, status, data, extraHeaders = {}) {
@@ -234,7 +246,11 @@ async function handleRequest(req, res) {
   if (method === 'POST' && pathname === '/api/auth/logout') {
     const cookies = parseCookies(req.headers.cookie);
     const token = cookies[SESSION_COOKIE];
-    if (token) sessions.delete(token);
+    if (token) {
+      const sessions = readJsonFile(SESSIONS_FILE, {});
+      delete sessions[token];
+      writeJsonFile(SESSIONS_FILE, sessions);
+    }
     return sendJson(
       res,
       200,
@@ -328,6 +344,7 @@ async function handleRequest(req, res) {
 
 ensureFile(APPS_FILE, '[]\n');
 ensureFile(USERS_FILE, '{}\n');
+ensureFile(SESSIONS_FILE, '{}\n');
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
