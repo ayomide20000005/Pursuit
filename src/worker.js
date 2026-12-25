@@ -352,51 +352,6 @@ export default {
       return jsonResponse(toPublicEntry(entry), 201);
     }
 
-    const appMatch = pathname.match(/^\/api\/applications\/([^/]+)$/);
-    if (appMatch) {
-      const id = decodeURIComponent(appMatch[1]);
-
-      if (method === 'PATCH') {
-        const session = await getSession(request, env);
-        if (!session) {
-          return jsonResponse({ error: 'Unauthorized' }, 401);
-        }
-        let body;
-        try {
-          body = await request.json();
-        } catch {
-          return jsonResponse({ error: 'Invalid request body' }, 400);
-        }
-        const name = typeof body?.name === 'string' ? body.name.trim() : '';
-        if (!name) {
-          return jsonResponse({ error: 'Programme name is required' }, 400);
-        }
-        const apps = await readApplications(env);
-        const entry = apps.find((item) => item.id === id && item.userId === session.userId);
-        if (!entry) {
-          return jsonResponse({ error: 'Application not found' }, 404);
-        }
-        entry.name = name;
-        await writeApplications(env, apps);
-        return jsonResponse(toPublicEntry(entry));
-      }
-
-      if (method === 'DELETE') {
-        const session = await getSession(request, env);
-        if (!session) {
-          return jsonResponse({ error: 'Unauthorized' }, 401);
-        }
-        const apps = await readApplications(env);
-        const index = apps.findIndex((item) => item.id === id && item.userId === session.userId);
-        if (index === -1) {
-          return jsonResponse({ error: 'Application not found' }, 404);
-        }
-        apps.splice(index, 1);
-        await writeApplications(env, apps);
-        return jsonResponse({ deleted: true });
-      }
-    }
-
     if (pathname.startsWith('/api/')) {
       return jsonResponse({ error: 'Not found' }, 404);
     }

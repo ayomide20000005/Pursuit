@@ -125,7 +125,6 @@
 
     let authMode = 'login';
     let applications = [];
-    let editingId = null;
 
     function formatDate(isoDate) {
       const parts = String(isoDate).split('-').map(Number);
@@ -164,7 +163,6 @@
     }
 
     function showAuth() {
-      editingId = null;
       dashboardView.classList.add('hidden');
       logoutBtn.classList.add('hidden');
       publicLink.href = '/';
@@ -191,7 +189,7 @@
 
     function render() {
       appCountEl.textContent = String(applications.length);
-      appCountLabelEl.textContent = applications.length === 1 ? 'Applied' : 'Applied';
+      appCountLabelEl.textContent = 'Applied';
 
       listEl.innerHTML = '';
       if (!applications.length) {
@@ -207,56 +205,6 @@
         const li = document.createElement('li');
         li.className = 'list-item';
 
-        if (editingId === app.id) {
-          const form = document.createElement('form');
-          form.className = 'edit-form';
-
-          const input = document.createElement('input');
-          input.type = 'text';
-          input.className = 'input';
-          input.value = app.name;
-          input.required = true;
-          input.setAttribute('aria-label', 'Edit name');
-
-          const saveBtn = document.createElement('button');
-          saveBtn.type = 'submit';
-          saveBtn.className = 'btn btn-save';
-          saveBtn.textContent = 'Save';
-
-          const cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button';
-          cancelBtn.className = 'btn-ghost';
-          cancelBtn.textContent = 'Cancel';
-          cancelBtn.addEventListener('click', () => {
-            editingId = null;
-            render();
-          });
-
-          input.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-              editingId = null;
-              render();
-            }
-          });
-
-          form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const updatedName = input.value.trim();
-            if (!updatedName) return;
-            await updateApplication(app.id, updatedName);
-          });
-
-          form.appendChild(input);
-          form.appendChild(saveBtn);
-          form.appendChild(cancelBtn);
-          li.appendChild(form);
-          listEl.appendChild(li);
-
-          input.focus();
-          input.select();
-          continue;
-        }
-
         const info = document.createElement('div');
         info.className = 'app-info';
 
@@ -271,30 +219,7 @@
 
         info.appendChild(name);
         info.appendChild(date);
-
-        const actions = document.createElement('div');
-        actions.className = 'actions';
-
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'btn-ghost';
-        editBtn.textContent = 'Edit';
-        editBtn.addEventListener('click', () => {
-          editingId = app.id;
-          render();
-        });
-
-        const deleteBtn = document.createElement('button');
-        deleteBtn.type = 'button';
-        deleteBtn.className = 'btn-ghost btn-danger';
-        deleteBtn.textContent = 'Delete';
-        deleteBtn.addEventListener('click', () => deleteApplication(app.id, app.name));
-
-        actions.appendChild(editBtn);
-        actions.appendChild(deleteBtn);
-
         li.appendChild(info);
-        li.appendChild(actions);
         listEl.appendChild(li);
       }
     }
@@ -312,51 +237,6 @@
         render();
       } catch (err) {
         showError(dashboardError, err.message || 'Unable to load entries.');
-      }
-    }
-
-    async function updateApplication(id, name) {
-      showError(dashboardError, '');
-      try {
-        const res = await fetch(`/api/applications/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name }),
-        });
-        if (res.status === 401) {
-          showAuth();
-          return;
-        }
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to update entry.');
-        const idx = applications.findIndex((item) => item.id === id);
-        if (idx !== -1) applications[idx] = data;
-        editingId = null;
-        render();
-      } catch (err) {
-        showError(dashboardError, err.message);
-      }
-    }
-
-    async function deleteApplication(id, name) {
-      if (!window.confirm(`Delete "${name}"?`)) return;
-      showError(dashboardError, '');
-      try {
-        const res = await fetch(`/api/applications/${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-        });
-        if (res.status === 401) {
-          showAuth();
-          return;
-        }
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Failed to delete entry.');
-        }
-        applications = applications.filter((item) => item.id !== id);
-        render();
-      } catch (err) {
-        showError(dashboardError, err.message);
       }
     }
 

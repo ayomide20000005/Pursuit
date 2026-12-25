@@ -343,41 +343,6 @@ async function handleRequest(req, res) {
     return sendJson(res, 201, toPublicEntry(entry));
   }
 
-  const appMatch = pathname.match(/^\/api\/applications\/([^/]+)$/);
-  if (appMatch) {
-    const id = decodeURIComponent(appMatch[1]);
-
-    if (method === 'PATCH') {
-      const session = getSession(req);
-      if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
-      let body;
-      try {
-        body = await readJsonBody(req);
-      } catch {
-        return sendJson(res, 400, { error: 'Invalid request body' });
-      }
-      const name = typeof body.name === 'string' ? body.name.trim() : '';
-      if (!name) return sendJson(res, 400, { error: 'Programme name is required' });
-      const apps = readJsonFile(APPS_FILE, []);
-      const entry = apps.find((item) => item.id === id && item.userId === session.userId);
-      if (!entry) return sendJson(res, 404, { error: 'Application not found' });
-      entry.name = name;
-      writeJsonFile(APPS_FILE, apps);
-      return sendJson(res, 200, toPublicEntry(entry));
-    }
-
-    if (method === 'DELETE') {
-      const session = getSession(req);
-      if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
-      const apps = readJsonFile(APPS_FILE, []);
-      const index = apps.findIndex((item) => item.id === id && item.userId === session.userId);
-      if (index === -1) return sendJson(res, 404, { error: 'Application not found' });
-      apps.splice(index, 1);
-      writeJsonFile(APPS_FILE, apps);
-      return sendJson(res, 200, { deleted: true });
-    }
-  }
-
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not found');
 }
