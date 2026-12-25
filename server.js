@@ -7,40 +7,39 @@ const crypto = require('node:crypto');
 
 const PORT = 3000;
 const HOST = '127.0.0.1';
-const PASSWORD = 'pursuit';
 const SESSION_COOKIE = 'pursuit_session';
+const PBKDF2_ITERATIONS = 100000;
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'applications.json');
+const APPS_FILE = path.join(DATA_DIR, 'applications.json');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
-const sessions = new Set();
+const sessions = new Map();
 
-function ensureDataFile() {
+function ensureFile(filePath, defaultContent) {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  if (!fs.existsSync(DATA_FILE)) {
-    fs.writeFileSync(DATA_FILE, '[]\n', 'utf8');
+  if (!fs.existsSync(filePath)) {
+    fs.writeFileSync(filePath, defaultContent, 'utf8');
   }
 }
 
-function readApplications() {
-  ensureDataFile();
+function readJsonFile(filePath, fallback) {
+  ensureFile(filePath, JSON.stringify(fallback, null, 2) + '\n');
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-function writeApplications(apps) {
-  ensureDataFile();
-  const tmpFile = `${DATA_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(apps, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmpFile, DATA_FILE);
+function writeJsonFile(filePath, value) {
+  ensureFile(filePath, '[]\n');
+  const tmpFile = `${filePath}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(value, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmpFile, filePath);
 }
 
 function parseCookies(cookieHeader) {
@@ -56,28 +55,48 @@ function parseCookies(cookieHeader) {
   return cookies;
 }
 
-function isAuthenticated(req) {
-  const cookies = parseCookies(req.headers.cookie);
-  const token = cookies[SESSION_COOKIE];
-  return Boolean(token && sessions.has(token));
+function hashPassword(password, saltHex) {
+  const salt = saltHex ? Buffer.from(saltHex, 'hex') : crypto.randomBytes(16);
+  const hash = crypto.pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, 32, 'sha256');
+  return { salt: salt.toString('hex'), hash: hash.toString('hex') };
 }
 
-function verifyPassword(input) {
-  if (typeof input !== 'string') return false;
-  const a = Buffer.from(input, 'utf8');
-  const b = Buffer.from(PASSWORD, 'utf8');
+function verifyPassword(password, saltHex, expectedHashHex) {
+  const { hash } = hashPassword(password, saltHex);
+  const a = Buffer.from(hash, 'hex');
+  const b = Buffer.from(expectedHashHex, 'hex');
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
 
+function normalizeEmail(email) {
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function getSession(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[SESSION_COOKIE];
+  if (!token) return null;
+  return sessions.get(token) || null;
+}
+
+function createSessionCookie(user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { userId: user.id, email: user.email });
+  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/`;
+}
+
 function sendJson(res, status, data, extraHeaders = {}) {
-  const body = JSON.stringify(data);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...extraHeaders,
   });
-  res.end(body);
+  res.end(JSON.stringify(data));
 }
 
 function sendFile(res, filePath, contentType) {
@@ -124,13 +143,17 @@ function formatIsoDate(date) {
   return `${y}-${m}-${d}`;
 }
 
+function toPublicEntry(app) {
+  return { id: app.id, name: app.name, dateApplied: app.dateApplied };
+}
+
 async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const { pathname } = url;
   const method = req.method;
 
   // Static pages & assets
-  if (method === 'GET' && pathname === '/') {
+  if (method === 'GET' && (pathname === '/' || pathname.startsWith('/p/'))) {
     return sendFile(res, path.join(PUBLIC_DIR, 'index.html'), 'text/html; charset=utf-8');
   }
   if (method === 'GET' && pathname === '/dashboard') {
@@ -142,7 +165,45 @@ async function handleRequest(req, res) {
 
   // Auth endpoints
   if (method === 'GET' && pathname === '/api/auth/session') {
-    return sendJson(res, 200, { authenticated: isAuthenticated(req) });
+    const session = getSession(req);
+    return sendJson(res, 200, { authenticated: Boolean(session), user: session });
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/signup') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid request body' });
+    }
+    const email = normalizeEmail(body.email);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!isValidEmail(email)) {
+      return sendJson(res, 400, { error: 'Please enter a valid email address' });
+    }
+    if (password.length < 6) {
+      return sendJson(res, 400, { error: 'Password must be at least 6 characters' });
+    }
+    const users = readJsonFile(USERS_FILE, {});
+    if (users[email]) {
+      return sendJson(res, 409, { error: 'An account with this email already exists' });
+    }
+    const { salt, hash } = hashPassword(password);
+    const user = {
+      id: crypto.randomUUID(),
+      email,
+      salt,
+      passwordHash: hash,
+      createdAt: new Date().toISOString(),
+    };
+    users[email] = user;
+    writeJsonFile(USERS_FILE, users);
+    return sendJson(
+      res,
+      201,
+      { authenticated: true, user: { userId: user.id, email: user.email } },
+      { 'Set-Cookie': createSessionCookie(user) }
+    );
   }
 
   if (method === 'POST' && pathname === '/api/auth/login') {
@@ -152,18 +213,21 @@ async function handleRequest(req, res) {
     } catch {
       return sendJson(res, 400, { error: 'Invalid request body' });
     }
-    if (!verifyPassword(body.password)) {
-      return sendJson(res, 401, { error: 'Incorrect password' });
+    const email = normalizeEmail(body.email);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!email || !password) {
+      return sendJson(res, 400, { error: 'Email and password are required' });
     }
-    const token = crypto.randomBytes(32).toString('hex');
-    sessions.add(token);
+    const users = readJsonFile(USERS_FILE, {});
+    const user = users[email];
+    if (!user || !verifyPassword(password, user.salt, user.passwordHash)) {
+      return sendJson(res, 401, { error: 'Invalid email or password' });
+    }
     return sendJson(
       res,
       200,
-      { authenticated: true },
-      {
-        'Set-Cookie': `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/`,
-      }
+      { authenticated: true, user: { userId: user.id, email: user.email } },
+      { 'Set-Cookie': createSessionCookie(user) }
     );
   }
 
@@ -174,24 +238,35 @@ async function handleRequest(req, res) {
     return sendJson(
       res,
       200,
-      { authenticated: false },
-      {
-        'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
-      }
+      { authenticated: false, user: null },
+      { 'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` }
     );
   }
 
   // Public read of applications
   if (method === 'GET' && pathname === '/api/applications') {
-    const apps = readApplications();
-    return sendJson(res, 200, apps);
+    const userId = url.searchParams.get('user');
+    const apps = readJsonFile(APPS_FILE, []);
+    const filtered = userId ? apps.filter((item) => item.userId === userId) : apps;
+    return sendJson(res, 200, filtered.map(toPublicEntry));
+  }
+
+  // Private read of logged-in user's own applications
+  if (method === 'GET' && pathname === '/api/my/applications') {
+    const session = getSession(req);
+    if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
+    const apps = readJsonFile(APPS_FILE, []);
+    return sendJson(
+      res,
+      200,
+      apps.filter((item) => item.userId === session.userId).map(toPublicEntry)
+    );
   }
 
   // Protected write endpoints
   if (method === 'POST' && pathname === '/api/applications') {
-    if (!isAuthenticated(req)) {
-      return sendJson(res, 401, { error: 'Unauthorized' });
-    }
+    const session = getSession(req);
+    if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
     let body;
     try {
       body = await readJsonBody(req);
@@ -199,18 +274,17 @@ async function handleRequest(req, res) {
       return sendJson(res, 400, { error: 'Invalid request body' });
     }
     const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (!name) {
-      return sendJson(res, 400, { error: 'Programme name is required' });
-    }
-    const apps = readApplications();
+    if (!name) return sendJson(res, 400, { error: 'Programme name is required' });
+    const apps = readJsonFile(APPS_FILE, []);
     const entry = {
       id: crypto.randomUUID(),
+      userId: session.userId,
       name,
       dateApplied: formatIsoDate(new Date()),
     };
     apps.unshift(entry);
-    writeApplications(apps);
-    return sendJson(res, 201, entry);
+    writeJsonFile(APPS_FILE, apps);
+    return sendJson(res, 201, toPublicEntry(entry));
   }
 
   const appMatch = pathname.match(/^\/api\/applications\/([^/]+)$/);
@@ -218,9 +292,8 @@ async function handleRequest(req, res) {
     const id = decodeURIComponent(appMatch[1]);
 
     if (method === 'PATCH') {
-      if (!isAuthenticated(req)) {
-        return sendJson(res, 401, { error: 'Unauthorized' });
-      }
+      const session = getSession(req);
+      if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
       let body;
       try {
         body = await readJsonBody(req);
@@ -228,30 +301,23 @@ async function handleRequest(req, res) {
         return sendJson(res, 400, { error: 'Invalid request body' });
       }
       const name = typeof body.name === 'string' ? body.name.trim() : '';
-      if (!name) {
-        return sendJson(res, 400, { error: 'Programme name is required' });
-      }
-      const apps = readApplications();
-      const entry = apps.find((item) => item.id === id);
-      if (!entry) {
-        return sendJson(res, 404, { error: 'Application not found' });
-      }
+      if (!name) return sendJson(res, 400, { error: 'Programme name is required' });
+      const apps = readJsonFile(APPS_FILE, []);
+      const entry = apps.find((item) => item.id === id && item.userId === session.userId);
+      if (!entry) return sendJson(res, 404, { error: 'Application not found' });
       entry.name = name;
-      writeApplications(apps);
-      return sendJson(res, 200, entry);
+      writeJsonFile(APPS_FILE, apps);
+      return sendJson(res, 200, toPublicEntry(entry));
     }
 
     if (method === 'DELETE') {
-      if (!isAuthenticated(req)) {
-        return sendJson(res, 401, { error: 'Unauthorized' });
-      }
-      const apps = readApplications();
-      const index = apps.findIndex((item) => item.id === id);
-      if (index === -1) {
-        return sendJson(res, 404, { error: 'Application not found' });
-      }
+      const session = getSession(req);
+      if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
+      const apps = readJsonFile(APPS_FILE, []);
+      const index = apps.findIndex((item) => item.id === id && item.userId === session.userId);
+      if (index === -1) return sendJson(res, 404, { error: 'Application not found' });
       apps.splice(index, 1);
-      writeApplications(apps);
+      writeJsonFile(APPS_FILE, apps);
       return sendJson(res, 200, { deleted: true });
     }
   }
@@ -260,7 +326,8 @@ async function handleRequest(req, res) {
   res.end('Not found');
 }
 
-ensureDataFile();
+ensureFile(APPS_FILE, '[]\n');
+ensureFile(USERS_FILE, '{}\n');
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
