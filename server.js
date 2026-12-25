@@ -170,7 +170,7 @@ function formatIsoDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-function toPublicEntry(app) {
+function toEntry(app) {
   return { id: app.id, name: app.name, dateApplied: app.dateApplied };
 }
 
@@ -179,12 +179,16 @@ async function handleRequest(req, res) {
   const { pathname } = url;
   const method = req.method;
 
-  // Static pages & assets
-  if (method === 'GET' && (pathname === '/' || pathname.startsWith('/p/'))) {
-    return sendFile(res, path.join(PUBLIC_DIR, 'index.html'), 'text/html; charset=utf-8');
-  }
+  // Redirect legacy /dashboard route to /
   if (method === 'GET' && pathname === '/dashboard') {
-    return sendFile(res, path.join(PUBLIC_DIR, 'dashboard.html'), 'text/html; charset=utf-8');
+    res.writeHead(302, { Location: '/' });
+    res.end();
+    return;
+  }
+
+  // Static pages & assets
+  if (method === 'GET' && pathname === '/') {
+    return sendFile(res, path.join(PUBLIC_DIR, 'index.html'), 'text/html; charset=utf-8');
   }
   if (method === 'GET' && pathname === '/styles.css') {
     return sendFile(res, path.join(PUBLIC_DIR, 'styles.css'), 'text/css; charset=utf-8');
@@ -206,19 +210,13 @@ async function handleRequest(req, res) {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const email = normalizeEmail(body.email);
     const password = typeof body.password === 'string' ? body.password : '';
-    if (!name) {
-      return sendJson(res, 400, { error: 'Please enter your name' });
-    }
-    if (!isValidEmail(email)) {
-      return sendJson(res, 400, { error: 'Please enter a valid email address' });
-    }
-    if (password.length < 6) {
-      return sendJson(res, 400, { error: 'Password must be at least 6 characters' });
-    }
+    if (!name) return sendJson(res, 400, { error: 'Please enter your name' });
+    if (!isValidEmail(email)) return sendJson(res, 400, { error: 'Please enter a valid email address' });
+    if (password.length < 6) return sendJson(res, 400, { error: 'Password must be at least 6 characters' });
+
     const users = readJsonFile(USERS_FILE, {});
-    if (users[email]) {
-      return sendJson(res, 409, { error: 'An account with this email already exists' });
-    }
+    if (users[email]) return sendJson(res, 409, { error: 'An account with this email already exists' });
+
     const { salt, hash } = hashPassword(password);
     const user = {
       id: crypto.randomUUID(),
@@ -247,9 +245,8 @@ async function handleRequest(req, res) {
     }
     const email = normalizeEmail(body.email);
     const password = typeof body.password === 'string' ? body.password : '';
-    if (!email || !password) {
-      return sendJson(res, 400, { error: 'Email and password are required' });
-    }
+    if (!email || !password) return sendJson(res, 400, { error: 'Email and password are required' });
+
     const users = readJsonFile(USERS_FILE, {});
     const user = users[email];
     if (!user || !verifyPassword(password, user.salt, user.passwordHash)) {
@@ -258,10 +255,7 @@ async function handleRequest(req, res) {
     return sendJson(
       res,
       200,
-      {
-        authenticated: true,
-        user: { userId: user.id, name: displayNameFor(user), email: user.email },
-      },
+      { authenticated: true, user: { userId: user.id, name: displayNameFor(user), email: user.email } },
       { 'Set-Cookie': createSessionCookie(user) }
     );
   }
@@ -299,15 +293,7 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, people);
   }
 
-  // Public read of applications
-  if (method === 'GET' && pathname === '/api/applications') {
-    const userId = url.searchParams.get('user');
-    const apps = readJsonFile(APPS_FILE, []);
-    const filtered = userId ? apps.filter((item) => item.userId === userId) : apps;
-    return sendJson(res, 200, filtered.map(toPublicEntry));
-  }
-
-  // Private read of logged-in user's own applications
+  // Logged-in user's own entries
   if (method === 'GET' && pathname === '/api/my/applications') {
     const session = getSession(req);
     if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
@@ -315,11 +301,11 @@ async function handleRequest(req, res) {
     return sendJson(
       res,
       200,
-      apps.filter((item) => item.userId === session.userId).map(toPublicEntry)
+      apps.filter((item) => item.userId === session.userId).map(toEntry)
     );
   }
 
-  // Protected write endpoints
+  // Add new entry (immutable once added)
   if (method === 'POST' && pathname === '/api/applications') {
     const session = getSession(req);
     if (!session) return sendJson(res, 401, { error: 'Unauthorized' });
@@ -330,7 +316,7 @@ async function handleRequest(req, res) {
       return sendJson(res, 400, { error: 'Invalid request body' });
     }
     const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (!name) return sendJson(res, 400, { error: 'Programme name is required' });
+    if (!name) return sendJson(res, 400, { error: 'Name is required' });
     const apps = readJsonFile(APPS_FILE, []);
     const entry = {
       id: crypto.randomUUID(),
@@ -340,7 +326,7 @@ async function handleRequest(req, res) {
     };
     apps.unshift(entry);
     writeJsonFile(APPS_FILE, apps);
-    return sendJson(res, 201, toPublicEntry(entry));
+    return sendJson(res, 201, toEntry(entry));
   }
 
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

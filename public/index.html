@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Pursuit</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -10,131 +10,115 @@
   <header class="topbar">
     <div class="topbar-inner">
       <h1 class="brand">
-        <a href="/">
-          <span class="brand-mark" aria-hidden="true"></span>
-          Pursuit
-        </a>
+        <span class="brand-mark" aria-hidden="true"></span>
+        Pursuit
       </h1>
-      <nav class="nav">
-        <a id="nav-dashboard" href="/dashboard">Dashboard</a>
-        <button id="nav-logout" type="button" class="link-btn hidden">Log out</button>
-      </nav>
+      <button id="logout-btn" type="button" class="link-btn hidden">Log out</button>
     </div>
   </header>
 
-  <main id="main-wrap" class="container">
-    <!-- Main landing hero with inline Sign in / Create account -->
-    <section id="home-hero" class="hero-grid">
+  <!-- Logged-out main view -->
+  <main id="logged-out-view" class="container hidden">
+    <section class="hero-grid">
       <div class="hero-copy">
         <span class="eyebrow">
           <span class="eyebrow-dot" aria-hidden="true"></span>
           Daily Log
         </span>
         <h2 class="hero-title">Taking 3+ shots on goal everyday in my pursuit of greatness.</h2>
-        <p class="hero-subtitle">
-          Track your progress, one step at a time.
-        </p>
+        <p class="hero-subtitle">Track your progress, one step at a time.</p>
       </div>
 
       <div class="card">
-        <!-- Logged-out state: Sign in / Create account right on the main page -->
-        <div id="auth-box">
-          <div class="auth-tabs" role="tablist">
-            <button id="tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign in</button>
-            <button id="tab-signup" type="button" class="auth-tab" role="tab" aria-selected="false">Create account</button>
-          </div>
-          <p id="auth-error" class="error hidden"></p>
-          <form id="auth-form">
-            <div id="name-field" class="field hidden">
-              <label for="name-input">Name</label>
-              <input
-                id="name-input"
-                class="input"
-                type="text"
-                autocomplete="name"
-                placeholder="Your name"
-              >
-            </div>
-            <div class="field">
-              <label for="email-input">Email</label>
-              <input
-                id="email-input"
-                class="input"
-                type="email"
-                autocomplete="email"
-                placeholder="you@example.com"
-                required
-              >
-            </div>
-            <div class="field">
-              <label for="password-input">Password</label>
-              <input
-                id="password-input"
-                class="input"
-                type="password"
-                autocomplete="current-password"
-                minlength="6"
-                placeholder="At least 6 characters"
-                required
-              >
-            </div>
-            <button id="auth-submit" class="btn btn-full" type="submit">Sign in</button>
-          </form>
+        <div class="auth-tabs" role="tablist">
+          <button id="tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign in</button>
+          <button id="tab-signup" type="button" class="auth-tab" role="tab" aria-selected="false">Create account</button>
         </div>
-
-        <!-- Logged-in state -->
-        <div id="signed-in-box" class="signed-in-box hidden">
-          <h2 id="signed-in-heading">Welcome back</h2>
-          <p id="signed-in-email" class="signed-in-email"></p>
-          <div class="signed-in-stat">
-            <span>Total applied</span>
-            <strong id="my-count">0</strong>
+        <p id="auth-error" class="error hidden"></p>
+        <form id="auth-form">
+          <div id="name-field" class="field hidden">
+            <label for="name-input">Name</label>
+            <input
+              id="name-input"
+              class="input"
+              type="text"
+              autocomplete="name"
+              placeholder="Your name"
+            >
           </div>
-          <div class="signed-in-actions">
-            <a href="/dashboard" class="btn btn-full">Open dashboard</a>
+          <div class="field">
+            <label for="email-input">Email</label>
+            <input
+              id="email-input"
+              class="input"
+              type="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              required
+            >
           </div>
-        </div>
+          <div class="field">
+            <label for="password-input">Password</label>
+            <input
+              id="password-input"
+              class="input"
+              type="password"
+              autocomplete="current-password"
+              minlength="6"
+              placeholder="At least 6 characters"
+              required
+            >
+          </div>
+          <button id="auth-submit" class="btn btn-full" type="submit">Sign in</button>
+        </form>
       </div>
     </section>
 
-    <!-- Per-user public page banner (shown only on /p/<userId>) -->
-    <section id="profile-banner" class="banner hidden">
+    <section aria-label="On Pursuit">
+      <div class="section-head">
+        <h3 class="section-title">On Pursuit</h3>
+        <span id="public-count-pill" class="pill-count">0</span>
+      </div>
+      <ul id="summary-list" class="list hidden"></ul>
+      <p id="summary-empty" class="empty hidden">No entries yet.</p>
+      <p id="summary-error" class="error hidden"></p>
+    </section>
+  </main>
+
+  <!-- Logged-in account view (opens immediately when signed in) -->
+  <main id="account-view" class="container container-narrow hidden">
+    <section class="banner">
       <div class="banner-copy">
         <p class="banner-quote">Taking 3+ shots on goal everyday in my pursuit of greatness.</p>
-        <p class="banner-meta">Public log</p>
+        <p id="user-label" class="banner-meta"></p>
       </div>
       <div class="count-box">
-        <span id="profile-count" class="count-number">0</span>
+        <span id="app-count" class="count-number">0</span>
         <span class="count-label">Applied</span>
       </div>
     </section>
 
-    <!-- Public list: on / shows only Name + total count; on /p/<id> shows that user's entries -->
-    <section aria-label="Public overview">
-      <div class="section-head">
-        <h3 id="list-heading" class="section-title">On Pursuit</h3>
-        <span id="public-count-pill" class="pill-count">0</span>
-      </div>
-      <ul id="app-list" class="list hidden"></ul>
-      <p id="empty-state" class="empty hidden">No entries yet.</p>
-      <p id="error-state" class="error hidden"></p>
-    </section>
+    <p id="account-error" class="error hidden"></p>
+    <form id="add-form" class="add-form">
+      <input
+        id="entry-input"
+        class="input"
+        type="text"
+        placeholder="Add an entry"
+        aria-label="Entry name"
+        required
+      >
+      <button id="add-submit" class="btn" type="submit">Add</button>
+    </form>
+
+    <ul id="app-list" class="list hidden"></ul>
+    <p id="app-empty" class="empty hidden">No entries yet. Add your first one above.</p>
   </main>
 
   <script>
-    const mainWrap = document.getElementById('main-wrap');
-    const homeHero = document.getElementById('home-hero');
-    const profileBanner = document.getElementById('profile-banner');
-    const profileCount = document.getElementById('profile-count');
-    const listHeading = document.getElementById('list-heading');
-    const publicCountPill = document.getElementById('public-count-pill');
-
-    const navLogout = document.getElementById('nav-logout');
-    const authBox = document.getElementById('auth-box');
-    const signedInBox = document.getElementById('signed-in-box');
-    const signedInHeading = document.getElementById('signed-in-heading');
-    const signedInEmail = document.getElementById('signed-in-email');
-    const myCountEl = document.getElementById('my-count');
+    const logoutBtn = document.getElementById('logout-btn');
+    const loggedOutView = document.getElementById('logged-out-view');
+    const accountView = document.getElementById('account-view');
 
     const tabLogin = document.getElementById('tab-login');
     const tabSignup = document.getElementById('tab-signup');
@@ -146,20 +130,22 @@
     const authSubmit = document.getElementById('auth-submit');
     const authError = document.getElementById('auth-error');
 
-    const listEl = document.getElementById('app-list');
-    const emptyEl = document.getElementById('empty-state');
-    const errorEl = document.getElementById('error-state');
+    const publicCountPill = document.getElementById('public-count-pill');
+    const summaryList = document.getElementById('summary-list');
+    const summaryEmpty = document.getElementById('summary-empty');
+    const summaryError = document.getElementById('summary-error');
 
-    const profileMatch = window.location.pathname.match(/^\/p\/([^/]+)\/?$/);
-    const profileUserId = profileMatch ? decodeURIComponent(profileMatch[1]) : null;
+    const userLabelEl = document.getElementById('user-label');
+    const appCountEl = document.getElementById('app-count');
+    const accountError = document.getElementById('account-error');
+    const addForm = document.getElementById('add-form');
+    const entryInput = document.getElementById('entry-input');
+    const addSubmit = document.getElementById('add-submit');
+    const appList = document.getElementById('app-list');
+    const appEmpty = document.getElementById('app-empty');
+
     let authMode = 'login';
-
-    if (profileUserId) {
-      mainWrap.classList.add('container-narrow');
-      homeHero.classList.add('hidden');
-      profileBanner.classList.remove('hidden');
-      listHeading.textContent = 'Applications';
-    }
+    let applications = [];
 
     function formatDate(isoDate) {
       const parts = String(isoDate).split('-').map(Number);
@@ -196,18 +182,37 @@
       showError(authError, '');
     }
 
+    function showLoggedOut() {
+      accountView.classList.add('hidden');
+      logoutBtn.classList.add('hidden');
+      loggedOutView.classList.remove('hidden');
+      passwordInput.value = '';
+      loadSummary();
+    }
+
+    function showAccount(user) {
+      showError(authError, '');
+      loggedOutView.classList.add('hidden');
+      accountView.classList.remove('hidden');
+      logoutBtn.classList.remove('hidden');
+      if (user) {
+        userLabelEl.textContent = user.name ? `${user.name} · ${user.email}` : (user.email || '');
+      }
+      loadMyApplications();
+    }
+
     function renderSummary(people) {
       publicCountPill.textContent = String(people.length);
-      listEl.innerHTML = '';
+      summaryList.innerHTML = '';
 
       if (!people.length) {
-        listEl.classList.add('hidden');
-        emptyEl.classList.remove('hidden');
+        summaryList.classList.add('hidden');
+        summaryEmpty.classList.remove('hidden');
         return;
       }
 
-      emptyEl.classList.add('hidden');
-      listEl.classList.remove('hidden');
+      summaryEmpty.classList.add('hidden');
+      summaryList.classList.remove('hidden');
 
       for (const person of people) {
         const li = document.createElement('li');
@@ -227,23 +232,22 @@
         info.appendChild(name);
         info.appendChild(count);
         li.appendChild(info);
-        listEl.appendChild(li);
+        summaryList.appendChild(li);
       }
     }
 
-    function renderApplications(applications) {
-      publicCountPill.textContent = String(applications.length);
-      profileCount.textContent = String(applications.length);
-      listEl.innerHTML = '';
+    function renderMyApplications() {
+      appCountEl.textContent = String(applications.length);
+      appList.innerHTML = '';
 
       if (!applications.length) {
-        listEl.classList.add('hidden');
-        emptyEl.classList.remove('hidden');
+        appList.classList.add('hidden');
+        appEmpty.classList.remove('hidden');
         return;
       }
 
-      emptyEl.classList.add('hidden');
-      listEl.classList.remove('hidden');
+      appEmpty.classList.add('hidden');
+      appList.classList.remove('hidden');
 
       for (const app of applications) {
         const li = document.createElement('li');
@@ -264,52 +268,34 @@
         info.appendChild(name);
         info.appendChild(date);
         li.appendChild(info);
-        listEl.appendChild(li);
+        appList.appendChild(li);
       }
     }
 
-    async function loadPublicData() {
+    async function loadSummary() {
+      showError(summaryError, '');
       try {
-        if (profileUserId) {
-          const res = await fetch(`/api/applications?user=${encodeURIComponent(profileUserId)}`);
-          if (!res.ok) throw new Error('Failed to load entries.');
-          renderApplications(await res.json());
-        } else {
-          const res = await fetch('/api/public/summary');
-          if (!res.ok) throw new Error('Failed to load summary.');
-          renderSummary(await res.json());
-        }
+        const res = await fetch('/api/public/summary', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Failed to load summary.');
+        renderSummary(await res.json());
       } catch (err) {
-        showError(errorEl, err.message || 'Unable to load data.');
+        showError(summaryError, err.message || 'Unable to load summary.');
       }
     }
 
-    async function loadSession() {
+    async function loadMyApplications() {
+      showError(accountError, '');
       try {
-        const res = await fetch('/api/auth/session', { cache: 'no-store' });
-        const data = await res.json();
-        if (data.authenticated && data.user) {
-          navLogout.classList.remove('hidden');
-          if (!profileUserId) {
-            authBox.classList.add('hidden');
-            signedInBox.classList.remove('hidden');
-            signedInHeading.textContent = data.user.name ? `Welcome back, ${data.user.name}` : 'Welcome back';
-            signedInEmail.textContent = data.user.email;
-            const myRes = await fetch('/api/my/applications', { cache: 'no-store' });
-            if (myRes.ok) {
-              const mine = await myRes.json();
-              myCountEl.textContent = String(mine.length);
-            }
-          }
-        } else {
-          navLogout.classList.add('hidden');
-          if (!profileUserId) {
-            signedInBox.classList.add('hidden');
-            authBox.classList.remove('hidden');
-          }
+        const res = await fetch('/api/my/applications', { cache: 'no-store' });
+        if (res.status === 401) {
+          showLoggedOut();
+          return;
         }
-      } catch {
-        // Leave default logged-out view
+        if (!res.ok) throw new Error('Failed to load entries.');
+        applications = await res.json();
+        renderMyApplications();
+      } catch (err) {
+        showError(accountError, err.message || 'Unable to load entries.');
       }
     }
 
@@ -340,7 +326,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Authentication failed.');
-        window.location.href = '/dashboard';
+        showAccount(data.user);
       } catch (err) {
         showError(authError, err.message);
       } finally {
@@ -348,13 +334,57 @@
       }
     });
 
-    navLogout.addEventListener('click', async () => {
-      await fetch('/api/auth/logout', { method: 'POST' });
-      await loadSession();
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError(accountError, '');
+      const name = entryInput.value.trim();
+      if (!name) return;
+
+      addSubmit.disabled = true;
+      try {
+        const res = await fetch('/api/applications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        if (res.status === 401) {
+          showLoggedOut();
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to add entry.');
+        applications.unshift(data);
+        entryInput.value = '';
+        renderMyApplications();
+        entryInput.focus();
+      } catch (err) {
+        showError(accountError, err.message);
+      } finally {
+        addSubmit.disabled = false;
+      }
     });
 
-    loadPublicData();
-    loadSession();
+    logoutBtn.addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      applications = [];
+      showLoggedOut();
+    });
+
+    async function init() {
+      try {
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
+        const data = await res.json();
+        if (data.authenticated && data.user) {
+          showAccount(data.user);
+        } else {
+          showLoggedOut();
+        }
+      } catch {
+        showLoggedOut();
+      }
+    }
+
+    init();
   </script>
 </body>
 </html>

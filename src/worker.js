@@ -150,7 +150,7 @@ async function writeApplications(env, apps) {
   await env.PURSUIT_DATA.put(APPLICATIONS_KEY, JSON.stringify(apps));
 }
 
-function toPublicEntry(app) {
+function toEntry(app) {
   return {
     id: app.id,
     name: app.name,
@@ -166,10 +166,9 @@ export default {
     const isHttps = url.protocol === 'https:';
     const secureFlag = isHttps ? '; Secure' : '';
 
-    // Per-user public page route -> serve index.html
-    if (method === 'GET' && pathname.startsWith('/p/')) {
-      const assetUrl = new URL('/index.html', url.origin);
-      return env.ASSETS.fetch(new Request(assetUrl, request));
+    // Redirect legacy /dashboard route to /
+    if (method === 'GET' && pathname === '/dashboard') {
+      return Response.redirect(new URL('/', url.origin), 302);
     }
 
     // Auth endpoints
@@ -276,7 +275,7 @@ export default {
       });
     }
 
-    // Public summary: only each person's display name and total count (no programme names)
+    // Public summary: only each person's display name and total count
     if (method === 'GET' && pathname === '/api/public/summary') {
       const apps = await readApplications(env);
       const counts = new Map();
@@ -305,15 +304,7 @@ export default {
       return jsonResponse(people);
     }
 
-    // Public read of a specific user's applications (for /p/<userId>)
-    if (method === 'GET' && pathname === '/api/applications') {
-      const userId = url.searchParams.get('user');
-      const apps = await readApplications(env);
-      const filtered = userId ? apps.filter((item) => item.userId === userId) : apps;
-      return jsonResponse(filtered.map(toPublicEntry));
-    }
-
-    // Private read of logged-in user's own applications
+    // Logged-in user's own entries
     if (method === 'GET' && pathname === '/api/my/applications') {
       const session = await getSession(request, env);
       if (!session) {
@@ -321,10 +312,10 @@ export default {
       }
       const apps = await readApplications(env);
       const mine = apps.filter((item) => item.userId === session.userId);
-      return jsonResponse(mine.map(toPublicEntry));
+      return jsonResponse(mine.map(toEntry));
     }
 
-    // Protected write endpoints
+    // Add new entry (immutable once added)
     if (method === 'POST' && pathname === '/api/applications') {
       const session = await getSession(request, env);
       if (!session) {
@@ -338,7 +329,7 @@ export default {
       }
       const name = typeof body?.name === 'string' ? body.name.trim() : '';
       if (!name) {
-        return jsonResponse({ error: 'Programme name is required' }, 400);
+        return jsonResponse({ error: 'Name is required' }, 400);
       }
       const apps = await readApplications(env);
       const entry = {
@@ -349,7 +340,7 @@ export default {
       };
       apps.unshift(entry);
       await writeApplications(env, apps);
-      return jsonResponse(toPublicEntry(entry), 201);
+      return jsonResponse(toEntry(entry), 201);
     }
 
     if (pathname.startsWith('/api/')) {
