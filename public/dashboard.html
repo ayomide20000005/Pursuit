@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Pursuit</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1 class="brand"><a href="/">Pursuit</a></h1>
+      <nav class="nav">
+        <a href="/">Public page</a>
+        <button id="logout-btn" type="button" class="link-btn hidden">Log out</button>
+      </nav>
+    </header>
+
+    <section id="login-view" class="login-card hidden" aria-label="Sign in">
+      <h2>Sign in</h2>
+      <p id="login-error" class="error hidden"></p>
+      <form id="login-form">
+        <div class="field">
+          <label for="password-input">Password</label>
+          <input
+            id="password-input"
+            class="input"
+            type="password"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+        <button id="login-submit" class="btn btn-full" type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="dashboard-view" class="hidden" aria-label="Manage applications">
+      <p id="dashboard-error" class="error hidden"></p>
+      <form id="add-form" class="add-form">
+        <input
+          id="programme-input"
+          class="input"
+          type="text"
+          placeholder="Programme name"
+          aria-label="Programme name"
+          required
+        >
+        <button id="add-submit" class="btn" type="submit">Add</button>
+      </form>
+
+      <ul id="app-list" class="list hidden"></ul>
+      <p id="empty-state" class="empty hidden">No applications yet.</p>
+    </section>
+  </main>
+
+  <script>
+    const loginView = document.getElementById('login-view');
+    const dashboardView = document.getElementById('dashboard-view');
+    const logoutBtn = document.getElementById('logout-btn');
+
+    const loginForm = document.getElementById('login-form');
+    const passwordInput = document.getElementById('password-input');
+    const loginError = document.getElementById('login-error');
+
+    const addForm = document.getElementById('add-form');
+    const programmeInput = document.getElementById('programme-input');
+    const dashboardError = document.getElementById('dashboard-error');
+
+    const listEl = document.getElementById('app-list');
+    const emptyEl = document.getElementById('empty-state');
+
+    let applications = [];
+    let editingId = null;
+
+    function formatDate(isoDate) {
+      const parts = String(isoDate).split('-').map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
+      const date = new Date(parts[0], parts[1] - 1, parts[2]);
+      return date.toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+
+    function showError(el, message) {
+      if (!message) {
+        el.textContent = '';
+        el.classList.add('hidden');
+      } else {
+        el.textContent = message;
+        el.classList.remove('hidden');
+      }
+    }
+
+    function showLogin() {
+      editingId = null;
+      dashboardView.classList.add('hidden');
+      logoutBtn.classList.add('hidden');
+      loginView.classList.remove('hidden');
+      passwordInput.value = '';
+      passwordInput.focus();
+    }
+
+    function showDashboard() {
+      showError(loginError, '');
+      loginView.classList.add('hidden');
+      dashboardView.classList.remove('hidden');
+      logoutBtn.classList.remove('hidden');
+      programmeInput.focus();
+    }
+
+    function render() {
+      listEl.innerHTML = '';
+      if (!applications.length) {
+        listEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+
+      for (const app of applications) {
+        const li = document.createElement('li');
+        li.className = 'list-item';
+
+        if (editingId === app.id) {
+          const form = document.createElement('form');
+          form.className = 'edit-form';
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'input';
+          input.value = app.name;
+          input.required = true;
+          input.setAttribute('aria-label', 'Edit programme name');
+
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'submit';
+          saveBtn.className = 'btn btn-save';
+          saveBtn.textContent = 'Save';
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'btn-ghost';
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.addEventListener('click', () => {
+            editingId = null;
+            render();
+          });
+
+          input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              editingId = null;
+              render();
+            }
+          });
+
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const updatedName = input.value.trim();
+            if (!updatedName) return;
+            await updateApplication(app.id, updatedName);
+          });
+
+          form.appendChild(input);
+          form.appendChild(saveBtn);
+          form.appendChild(cancelBtn);
+          li.appendChild(form);
+          listEl.appendChild(li);
+
+          input.focus();
+          input.select();
+          continue;
+        }
+
+        const info = document.createElement('div');
+        info.className = 'app-info';
+
+        const name = document.createElement('span');
+        name.className = 'app-name';
+        name.textContent = app.name;
+
+        const date = document.createElement('time');
+        date.className = 'app-date';
+        date.dateTime = app.dateApplied;
+        date.textContent = formatDate(app.dateApplied);
+
+        info.appendChild(name);
+        info.appendChild(date);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn-ghost';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => {
+          editingId = app.id;
+          render();
+        });
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'btn-ghost btn-danger';
+        deleteBtn.textContent = 'Delete';
+        deleteBtn.addEventListener('click', () => deleteApplication(app.id, app.name));
+
+        actions.appendChild(editBtn);
+        actions.appendChild(deleteBtn);
+
+        li.appendChild(info);
+        li.appendChild(actions);
+        listEl.appendChild(li);
+      }
+    }
+
+    async function loadApplications() {
+      showError(dashboardError, '');
+      try {
+        const res = await fetch('/api/applications');
+        if (!res.ok) throw new Error('Failed to load applications.');
+        applications = await res.json();
+        render();
+      } catch (err) {
+        showError(dashboardError, err.message || 'Unable to load applications.');
+      }
+    }
+
+    async function updateApplication(id, name) {
+      showError(dashboardError, '');
+      try {
+        const res = await fetch(`/api/applications/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        if (res.status === 401) {
+          showLogin();
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update application.');
+        const idx = applications.findIndex((item) => item.id === id);
+        if (idx !== -1) applications[idx] = data;
+        editingId = null;
+        render();
+      } catch (err) {
+        showError(dashboardError, err.message);
+      }
+    }
+
+    async function deleteApplication(id, name) {
+      if (!window.confirm(`Delete "${name}"?`)) return;
+      showError(dashboardError, '');
+      try {
+        const res = await fetch(`/api/applications/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        if (res.status === 401) {
+          showLogin();
+          return;
+        }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Failed to delete application.');
+        }
+        applications = applications.filter((item) => item.id !== id);
+        render();
+      } catch (err) {
+        showError(dashboardError, err.message);
+      }
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError(loginError, '');
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: passwordInput.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Sign in failed.');
+        showDashboard();
+        await loadApplications();
+      } catch (err) {
+        showError(loginError, err.message);
+        passwordInput.select();
+      }
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      showLogin();
+    });
+
+    addForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError(dashboardError, '');
+      const name = programmeInput.value.trim();
+      if (!name) return;
+
+      try {
+        const res = await fetch('/api/applications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        if (res.status === 401) {
+          showLogin();
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to add application.');
+        applications.unshift(data);
+        programmeInput.value = '';
+        render();
+        programmeInput.focus();
+      } catch (err) {
+        showError(dashboardError, err.message);
+      }
+    });
+
+    async function init() {
+      try {
+        const res = await fetch('/api/auth/session');
+        const data = await res.json();
+        if (data.authenticated) {
+          showDashboard();
+          await loadApplications();
+        } else {
+          showLogin();
+        }
+      } catch {
+        showLogin();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

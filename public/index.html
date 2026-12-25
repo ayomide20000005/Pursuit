@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pursuit</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1 class="brand"><a href="/">Pursuit</a></h1>
+      <nav class="nav">
+        <a href="/dashboard">Dashboard</a>
+      </nav>
+    </header>
+
+    <section aria-label="Applications">
+      <ul id="app-list" class="list hidden"></ul>
+      <p id="empty-state" class="empty hidden">No applications yet.</p>
+      <p id="error-state" class="error hidden"></p>
+    </section>
+  </main>
+
+  <script>
+    const listEl = document.getElementById('app-list');
+    const emptyEl = document.getElementById('empty-state');
+    const errorEl = document.getElementById('error-state');
+
+    function formatDate(isoDate) {
+      const parts = String(isoDate).split('-').map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
+      const date = new Date(parts[0], parts[1] - 1, parts[2]);
+      return date.toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+
+    function render(applications) {
+      listEl.innerHTML = '';
+      if (!applications.length) {
+        listEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+
+      for (const app of applications) {
+        const li = document.createElement('li');
+        li.className = 'list-item';
+
+        const info = document.createElement('div');
+        info.className = 'app-info';
+
+        const name = document.createElement('span');
+        name.className = 'app-name';
+        name.textContent = app.name;
+
+        const date = document.createElement('time');
+        date.className = 'app-date';
+        date.dateTime = app.dateApplied;
+        date.textContent = formatDate(app.dateApplied);
+
+        info.appendChild(name);
+        info.appendChild(date);
+        li.appendChild(info);
+        listEl.appendChild(li);
+      }
+    }
+
+    async function loadApplications() {
+      try {
+        const res = await fetch('/api/applications');
+        if (!res.ok) throw new Error('Failed to load applications.');
+        const data = await res.json();
+        render(data);
+      } catch (err) {
+        errorEl.textContent = err.message || 'Unable to load applications.';
+        errorEl.classList.remove('hidden');
+      }
+    }
+
+    loadApplications();
+  </script>
+</body>
+</html>
