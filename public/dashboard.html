@@ -11,15 +11,29 @@
     <header class="header">
       <h1 class="brand"><a href="/">Pursuit</a></h1>
       <nav class="nav">
-        <a href="/">Public page</a>
+        <a id="public-link" href="/">Public page</a>
         <button id="logout-btn" type="button" class="link-btn hidden">Log out</button>
       </nav>
     </header>
 
-    <section id="login-view" class="login-card hidden" aria-label="Sign in">
-      <h2>Sign in</h2>
-      <p id="login-error" class="error hidden"></p>
-      <form id="login-form">
+    <section id="auth-view" class="login-card hidden" aria-label="Account">
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign in</button>
+        <button id="tab-signup" type="button" class="auth-tab" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <p id="auth-error" class="error hidden"></p>
+      <form id="auth-form">
+        <div class="field">
+          <label for="email-input">Email</label>
+          <input
+            id="email-input"
+            class="input"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            required
+          >
+        </div>
         <div class="field">
           <label for="password-input">Password</label>
           <input
@@ -27,10 +41,11 @@
             class="input"
             type="password"
             autocomplete="current-password"
+            minlength="6"
             required
           >
         </div>
-        <button id="login-submit" class="btn btn-full" type="submit">Sign in</button>
+        <button id="auth-submit" class="btn btn-full" type="submit">Sign in</button>
       </form>
     </section>
 
@@ -54,13 +69,18 @@
   </main>
 
   <script>
-    const loginView = document.getElementById('login-view');
+    const authView = document.getElementById('auth-view');
     const dashboardView = document.getElementById('dashboard-view');
     const logoutBtn = document.getElementById('logout-btn');
+    const publicLink = document.getElementById('public-link');
 
-    const loginForm = document.getElementById('login-form');
+    const tabLogin = document.getElementById('tab-login');
+    const tabSignup = document.getElementById('tab-signup');
+    const authForm = document.getElementById('auth-form');
+    const emailInput = document.getElementById('email-input');
     const passwordInput = document.getElementById('password-input');
-    const loginError = document.getElementById('login-error');
+    const authSubmit = document.getElementById('auth-submit');
+    const authError = document.getElementById('auth-error');
 
     const addForm = document.getElementById('add-form');
     const programmeInput = document.getElementById('programme-input');
@@ -69,6 +89,7 @@
     const listEl = document.getElementById('app-list');
     const emptyEl = document.getElementById('empty-state');
 
+    let authMode = 'login';
     let applications = [];
     let editingId = null;
 
@@ -93,20 +114,39 @@
       }
     }
 
-    function showLogin() {
+    function setAuthMode(mode) {
+      authMode = mode;
+      const isSignup = mode === 'signup';
+      tabLogin.classList.toggle('active', !isSignup);
+      tabSignup.classList.toggle('active', isSignup);
+      tabLogin.setAttribute('aria-selected', String(!isSignup));
+      tabSignup.setAttribute('aria-selected', String(isSignup));
+      passwordInput.autocomplete = isSignup ? 'new-password' : 'current-password';
+      authSubmit.textContent = isSignup ? 'Create account' : 'Sign in';
+      showError(authError, '');
+      emailInput.focus();
+    }
+
+    function showAuth() {
       editingId = null;
       dashboardView.classList.add('hidden');
       logoutBtn.classList.add('hidden');
-      loginView.classList.remove('hidden');
+      publicLink.href = '/';
+      publicLink.textContent = 'Public page';
+      authView.classList.remove('hidden');
       passwordInput.value = '';
-      passwordInput.focus();
+      emailInput.focus();
     }
 
-    function showDashboard() {
-      showError(loginError, '');
-      loginView.classList.add('hidden');
+    function showDashboard(user) {
+      showError(authError, '');
+      authView.classList.add('hidden');
       dashboardView.classList.remove('hidden');
       logoutBtn.classList.remove('hidden');
+      if (user && user.userId) {
+        publicLink.href = `/p/${encodeURIComponent(user.userId)}`;
+        publicLink.textContent = 'My public page';
+      }
       programmeInput.focus();
     }
 
@@ -220,7 +260,11 @@
     async function loadApplications() {
       showError(dashboardError, '');
       try {
-        const res = await fetch('/api/applications');
+        const res = await fetch('/api/my/applications');
+        if (res.status === 401) {
+          showAuth();
+          return;
+        }
         if (!res.ok) throw new Error('Failed to load applications.');
         applications = await res.json();
         render();
@@ -238,7 +282,7 @@
           body: JSON.stringify({ name }),
         });
         if (res.status === 401) {
-          showLogin();
+          showAuth();
           return;
         }
         const data = await res.json();
@@ -260,7 +304,7 @@
           method: 'DELETE',
         });
         if (res.status === 401) {
-          showLogin();
+          showAuth();
           return;
         }
         if (!res.ok) {
@@ -274,28 +318,38 @@
       }
     }
 
-    loginForm.addEventListener('submit', async (e) => {
+    tabLogin.addEventListener('click', () => setAuthMode('login'));
+    tabSignup.addEventListener('click', () => setAuthMode('signup'));
+
+    authForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      showError(loginError, '');
+      showError(authError, '');
+      authSubmit.disabled = true;
       try {
-        const res = await fetch('/api/auth/login', {
+        const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: passwordInput.value }),
+          body: JSON.stringify({
+            email: emailInput.value.trim(),
+            password: passwordInput.value,
+          }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Sign in failed.');
-        showDashboard();
+        if (!res.ok) throw new Error(data.error || 'Authentication failed.');
+        showDashboard(data.user);
         await loadApplications();
       } catch (err) {
-        showError(loginError, err.message);
-        passwordInput.select();
+        showError(authError, err.message);
+      } finally {
+        authSubmit.disabled = false;
       }
     });
 
     logoutBtn.addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
-      showLogin();
+      applications = [];
+      showAuth();
     });
 
     addForm.addEventListener('submit', async (e) => {
@@ -311,7 +365,7 @@
           body: JSON.stringify({ name }),
         });
         if (res.status === 401) {
-          showLogin();
+          showAuth();
           return;
         }
         const data = await res.json();
@@ -330,13 +384,13 @@
         const res = await fetch('/api/auth/session');
         const data = await res.json();
         if (data.authenticated) {
-          showDashboard();
+          showDashboard(data.user);
           await loadApplications();
         } else {
-          showLogin();
+          showAuth();
         }
       } catch {
-        showLogin();
+        showAuth();
       }
     }
 

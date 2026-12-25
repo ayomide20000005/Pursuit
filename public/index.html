@@ -74,7 +74,11 @@
 
     async function loadApplications() {
       try {
-        const res = await fetch('/api/applications');
+        const match = window.location.pathname.match(/^\/p\/([^/]+)\/?$/);
+        const endpoint = match
+          ? `/api/applications?user=${encodeURIComponent(decodeURIComponent(match[1]))}`
+          : '/api/applications';
+        const res = await fetch(endpoint);
         if (!res.ok) throw new Error('Failed to load applications.');
         const data = await res.json();
         render(data);

@@ -1,6 +1,10 @@
 # Pursuit
 
-A minimal personal application tracker for programmes, grants, fellowships, accelerators, and other opportunities.
+A minimal application tracker for programmes, grants, fellowships, accelerators, and other opportunities.
+
+## Features
+- **Public page** (`/` and per-user `/p/<id>`): Read-only list showing programme name and date applied.
+- **Dashboard** (`/dashboard`): Create an account or sign in with email and password (no verification code), then add, rename, and delete your applications.
 
 ## Run locally
 
@@ -8,15 +12,8 @@ A minimal personal application tracker for programmes, grants, fellowships, acce
 npm start
 ```
 
-Then open:
+## Deploy to Cloudflare Workers
 
-- **Public page**: `http://127.0.0.1:3000/`
-- **Private dashboard**: `http://127.0.0.1:3000/dashboard`
-
-## Dashboard login
-
-- Default password: `pursuit` (defined in `server.js`)
-
-## Storage
-
-Applications are stored locally in `data/applications.json`.
+```bash
+npm run deploy
+```
