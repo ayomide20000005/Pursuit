@@ -7,16 +7,23 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="container">
-    <header class="header">
-      <h1 class="brand"><a href="/">Pursuit</a></h1>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">
+        <a href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          Pursuit
+        </a>
+      </h1>
       <nav class="nav">
         <a id="public-link" href="/">Public page</a>
         <button id="logout-btn" type="button" class="link-btn hidden">Log out</button>
       </nav>
-    </header>
+    </div>
+  </header>
 
-    <section id="auth-view" class="login-card hidden" aria-label="Account">
+  <main class="container container-narrow">
+    <section id="auth-view" class="card auth-card-standalone hidden" aria-label="Account">
       <div class="auth-tabs" role="tablist">
         <button id="tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign in</button>
         <button id="tab-signup" type="button" class="auth-tab" role="tab" aria-selected="false">Create account</button>
@@ -42,6 +49,7 @@
             type="password"
             autocomplete="current-password"
             minlength="6"
+            placeholder="At least 6 characters"
             required
           >
         </div>
@@ -50,6 +58,17 @@
     </section>
 
     <section id="dashboard-view" class="hidden" aria-label="Manage applications">
+      <div class="banner">
+        <div class="banner-copy">
+          <p class="banner-quote">Taking 3+ shots on goal everyday in my pursuit of greatness.</p>
+          <p id="user-email" class="banner-meta"></p>
+        </div>
+        <div class="count-box">
+          <span id="app-count" class="count-number">0</span>
+          <span id="app-count-label" class="count-label">Applied</span>
+        </div>
+      </div>
+
       <p id="dashboard-error" class="error hidden"></p>
       <form id="add-form" class="add-form">
         <input
@@ -64,7 +83,7 @@
       </form>
 
       <ul id="app-list" class="list hidden"></ul>
-      <p id="empty-state" class="empty hidden">No applications yet.</p>
+      <p id="empty-state" class="empty hidden">No applications yet. Add your first one above.</p>
     </section>
   </main>
 
@@ -73,6 +92,9 @@
     const dashboardView = document.getElementById('dashboard-view');
     const logoutBtn = document.getElementById('logout-btn');
     const publicLink = document.getElementById('public-link');
+    const userEmailEl = document.getElementById('user-email');
+    const appCountEl = document.getElementById('app-count');
+    const appCountLabelEl = document.getElementById('app-count-label');
 
     const tabLogin = document.getElementById('tab-login');
     const tabSignup = document.getElementById('tab-signup');
@@ -143,14 +165,20 @@
       authView.classList.add('hidden');
       dashboardView.classList.remove('hidden');
       logoutBtn.classList.remove('hidden');
-      if (user && user.userId) {
-        publicLink.href = `/p/${encodeURIComponent(user.userId)}`;
-        publicLink.textContent = 'My public page';
+      if (user) {
+        userEmailEl.textContent = user.email || '';
+        if (user.userId) {
+          publicLink.href = `/p/${encodeURIComponent(user.userId)}`;
+          publicLink.textContent = 'My public page';
+        }
       }
       programmeInput.focus();
     }
 
     function render() {
+      appCountEl.textContent = String(applications.length);
+      appCountLabelEl.textContent = applications.length === 1 ? 'Application' : 'Applications';
+
       listEl.innerHTML = '';
       if (!applications.length) {
         listEl.classList.add('hidden');

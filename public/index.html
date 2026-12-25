@@ -7,15 +7,104 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="container">
-    <header class="header">
-      <h1 class="brand"><a href="/">Pursuit</a></h1>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="brand">
+        <a href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          Pursuit
+        </a>
+      </h1>
       <nav class="nav">
-        <a href="/dashboard">Dashboard</a>
+        <a id="nav-dashboard" href="/dashboard">Dashboard</a>
+        <button id="nav-logout" type="button" class="link-btn hidden">Log out</button>
       </nav>
-    </header>
+    </div>
+  </header>
 
+  <main id="main-wrap" class="container">
+    <!-- Main landing hero with inline Sign in / Create account -->
+    <section id="home-hero" class="hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          Application Tracker
+        </span>
+        <h2 class="hero-title">Taking 3+ shots on goal everyday in my pursuit of greatness.</h2>
+        <p class="hero-subtitle">
+          A simple log of programmes, grants, fellowships, accelerators, and opportunities applied to.
+        </p>
+      </div>
+
+      <div class="card">
+        <!-- Logged-out state: Sign in / Create account right on the main page -->
+        <div id="auth-box">
+          <div class="auth-tabs" role="tablist">
+            <button id="tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true">Sign in</button>
+            <button id="tab-signup" type="button" class="auth-tab" role="tab" aria-selected="false">Create account</button>
+          </div>
+          <p id="auth-error" class="error hidden"></p>
+          <form id="auth-form">
+            <div class="field">
+              <label for="email-input">Email</label>
+              <input
+                id="email-input"
+                class="input"
+                type="email"
+                autocomplete="email"
+                placeholder="you@example.com"
+                required
+              >
+            </div>
+            <div class="field">
+              <label for="password-input">Password</label>
+              <input
+                id="password-input"
+                class="input"
+                type="password"
+                autocomplete="current-password"
+                minlength="6"
+                placeholder="At least 6 characters"
+                required
+              >
+            </div>
+            <button id="auth-submit" class="btn btn-full" type="submit">Sign in</button>
+          </form>
+        </div>
+
+        <!-- Logged-in state -->
+        <div id="signed-in-box" class="signed-in-box hidden">
+          <h2>Welcome back</h2>
+          <p id="signed-in-email" class="signed-in-email"></p>
+          <div class="signed-in-stat">
+            <span>Applications tracked</span>
+            <strong id="my-count">0</strong>
+          </div>
+          <div class="signed-in-actions">
+            <a href="/dashboard" class="btn btn-full">Open dashboard</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Per-user public page banner (shown only on /p/<userId>) -->
+    <section id="profile-banner" class="banner hidden">
+      <div class="banner-copy">
+        <p class="banner-quote">Taking 3+ shots on goal everyday in my pursuit of greatness.</p>
+        <p class="banner-meta">Public application log</p>
+      </div>
+      <div class="count-box">
+        <span id="profile-count" class="count-number">0</span>
+        <span class="count-label">Applied</span>
+      </div>
+    </section>
+
+    <!-- Public applications list -->
     <section aria-label="Applications">
+      <div class="section-head">
+        <h3 id="list-heading" class="section-title">Public applications</h3>
+        <span id="public-count-pill" class="pill-count">0</span>
+      </div>
       <ul id="app-list" class="list hidden"></ul>
       <p id="empty-state" class="empty hidden">No applications yet.</p>
       <p id="error-state" class="error hidden"></p>
@@ -23,9 +112,41 @@
   </main>
 
   <script>
+    const mainWrap = document.getElementById('main-wrap');
+    const homeHero = document.getElementById('home-hero');
+    const profileBanner = document.getElementById('profile-banner');
+    const profileCount = document.getElementById('profile-count');
+    const listHeading = document.getElementById('list-heading');
+    const publicCountPill = document.getElementById('public-count-pill');
+
+    const navLogout = document.getElementById('nav-logout');
+    const authBox = document.getElementById('auth-box');
+    const signedInBox = document.getElementById('signed-in-box');
+    const signedInEmail = document.getElementById('signed-in-email');
+    const myCountEl = document.getElementById('my-count');
+
+    const tabLogin = document.getElementById('tab-login');
+    const tabSignup = document.getElementById('tab-signup');
+    const authForm = document.getElementById('auth-form');
+    const emailInput = document.getElementById('email-input');
+    const passwordInput = document.getElementById('password-input');
+    const authSubmit = document.getElementById('auth-submit');
+    const authError = document.getElementById('auth-error');
+
     const listEl = document.getElementById('app-list');
     const emptyEl = document.getElementById('empty-state');
     const errorEl = document.getElementById('error-state');
+
+    const profileMatch = window.location.pathname.match(/^\/p\/([^/]+)\/?$/);
+    const profileUserId = profileMatch ? decodeURIComponent(profileMatch[1]) : null;
+    let authMode = 'login';
+
+    if (profileUserId) {
+      mainWrap.classList.add('container-narrow');
+      homeHero.classList.add('hidden');
+      profileBanner.classList.remove('hidden');
+      listHeading.textContent = 'Applications';
+    }
 
     function formatDate(isoDate) {
       const parts = String(isoDate).split('-').map(Number);
@@ -38,8 +159,33 @@
       });
     }
 
-    function render(applications) {
+    function showError(el, message) {
+      if (!message) {
+        el.textContent = '';
+        el.classList.add('hidden');
+      } else {
+        el.textContent = message;
+        el.classList.remove('hidden');
+      }
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const isSignup = mode === 'signup';
+      tabLogin.classList.toggle('active', !isSignup);
+      tabSignup.classList.toggle('active', isSignup);
+      tabLogin.setAttribute('aria-selected', String(!isSignup));
+      tabSignup.setAttribute('aria-selected', String(isSignup));
+      passwordInput.autocomplete = isSignup ? 'new-password' : 'current-password';
+      authSubmit.textContent = isSignup ? 'Create account' : 'Sign in';
+      showError(authError, '');
+    }
+
+    function renderApplications(applications) {
+      publicCountPill.textContent = String(applications.length);
+      profileCount.textContent = String(applications.length);
       listEl.innerHTML = '';
+
       if (!applications.length) {
         listEl.classList.add('hidden');
         emptyEl.classList.remove('hidden');
@@ -74,21 +220,80 @@
 
     async function loadApplications() {
       try {
-        const match = window.location.pathname.match(/^\/p\/([^/]+)\/?$/);
-        const endpoint = match
-          ? `/api/applications?user=${encodeURIComponent(decodeURIComponent(match[1]))}`
+        const endpoint = profileUserId
+          ? `/api/applications?user=${encodeURIComponent(profileUserId)}`
           : '/api/applications';
         const res = await fetch(endpoint);
         if (!res.ok) throw new Error('Failed to load applications.');
         const data = await res.json();
-        render(data);
+        renderApplications(data);
       } catch (err) {
-        errorEl.textContent = err.message || 'Unable to load applications.';
-        errorEl.classList.remove('hidden');
+        showError(errorEl, err.message || 'Unable to load applications.');
       }
     }
 
+    async function loadSession() {
+      try {
+        const res = await fetch('/api/auth/session');
+        const data = await res.json();
+        if (data.authenticated && data.user) {
+          navLogout.classList.remove('hidden');
+          if (!profileUserId) {
+            authBox.classList.add('hidden');
+            signedInBox.classList.remove('hidden');
+            signedInEmail.textContent = data.user.email;
+            const myRes = await fetch('/api/my/applications');
+            if (myRes.ok) {
+              const mine = await myRes.json();
+              myCountEl.textContent = String(mine.length);
+            }
+          }
+        } else {
+          navLogout.classList.add('hidden');
+          if (!profileUserId) {
+            signedInBox.classList.add('hidden');
+            authBox.classList.remove('hidden');
+          }
+        }
+      } catch {
+        // Leave default logged-out view
+      }
+    }
+
+    tabLogin.addEventListener('click', () => setAuthMode('login'));
+    tabSignup.addEventListener('click', () => setAuthMode('signup'));
+
+    authForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError(authError, '');
+      authSubmit.disabled = true;
+      try {
+        const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: emailInput.value.trim(),
+            password: passwordInput.value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Authentication failed.');
+        window.location.href = '/dashboard';
+      } catch (err) {
+        showError(authError, err.message);
+      } finally {
+        authSubmit.disabled = false;
+      }
+    });
+
+    navLogout.addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      await loadSession();
+    });
+
     loadApplications();
+    loadSession();
   </script>
 </body>
 </html>
