@@ -1,0 +1,9 @@
+{
+  "name": "pursuit",
+  "version": "1.0.0",
+  "description": "Minimal personal application tracker",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  }
+}
