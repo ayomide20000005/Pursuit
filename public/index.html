@@ -270,6 +270,12 @@
       loadAccountData();
     }
 
+    function bumpCount(el) {
+      el.classList.remove('is-bumped');
+      void el.offsetWidth;
+      el.classList.add('is-bumped');
+    }
+
     function renderSummary(people) {
       publicCountPill.textContent = String(people.length);
       summaryList.innerHTML = '';
@@ -283,9 +289,10 @@
       summaryEmpty.classList.add('hidden');
       summaryList.classList.remove('hidden');
 
-      for (const person of people) {
+      people.forEach((person, index) => {
         const li = document.createElement('li');
         li.className = 'list-item';
+        li.style.setProperty('--i', index);
 
         const info = document.createElement('div');
         info.className = 'app-info';
@@ -294,16 +301,26 @@
         name.className = 'app-name';
         name.textContent = person.name;
 
-        const count = document.createElement('span');
-        count.className = 'app-date';
+        const badges = document.createElement('div');
+        badges.className = 'summary-badges';
+
+        const appliedBadge = document.createElement('span');
+        appliedBadge.className = 'badge badge-applied';
+        appliedBadge.textContent = `${person.count} applied`;
+
         const vcNum = Number(person.vcCount) || 0;
-        count.textContent = `${person.count} applied · ${vcNum} VC`;
+        const vcBadge = document.createElement('span');
+        vcBadge.className = 'badge badge-vc';
+        vcBadge.textContent = `${vcNum} VC`;
+
+        badges.appendChild(appliedBadge);
+        badges.appendChild(vcBadge);
 
         info.appendChild(name);
-        info.appendChild(count);
+        info.appendChild(badges);
         li.appendChild(info);
         summaryList.appendChild(li);
-      }
+      });
     }
 
     function renderMyApplications() {
@@ -319,9 +336,10 @@
       appEmpty.classList.add('hidden');
       appList.classList.remove('hidden');
 
-      for (const app of applications) {
+      applications.forEach((app, index) => {
         const li = document.createElement('li');
         li.className = 'list-item';
+        li.style.setProperty('--i', index);
 
         const info = document.createElement('div');
         info.className = 'app-info';
@@ -339,7 +357,7 @@
         info.appendChild(date);
         li.appendChild(info);
         appList.appendChild(li);
-      }
+      });
     }
 
     function renderVcEntries() {
@@ -355,9 +373,10 @@
       vcEmpty.classList.add('hidden');
       vcList.classList.remove('hidden');
 
-      for (const item of vcEntries) {
+      vcEntries.forEach((item, index) => {
         const li = document.createElement('li');
         li.className = 'list-item';
+        li.style.setProperty('--i', index);
 
         const info = document.createElement('div');
         info.className = 'app-info';
@@ -385,7 +404,7 @@
         info.appendChild(date);
         li.appendChild(info);
         vcList.appendChild(li);
-      }
+      });
     }
 
     async function loadSummary() {
@@ -479,6 +498,7 @@
         applications.unshift(data);
         entryInput.value = '';
         renderMyApplications();
+        bumpCount(appCountEl);
         entryInput.focus();
       } catch (err) {
         showError(accountError, err.message);
@@ -511,6 +531,7 @@
         vcNameInput.value = '';
         vcEmailInput.value = '';
         renderVcEntries();
+        bumpCount(vcCountEl);
         vcNameInput.focus();
       } catch (err) {
         showError(accountError, err.message);
